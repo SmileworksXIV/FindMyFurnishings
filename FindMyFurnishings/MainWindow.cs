@@ -202,10 +202,10 @@ public sealed class MainWindow : Window
     }
 
     /// <summary>
-    /// Three columns: the search box and view options, the results, and the Remembered
-    /// list. The two on the right can be dragged wider or narrower.
+    /// The search box and view options down the left; the Remembered list and the results
+    /// beside them, one above the other.
     /// </summary>
-    private void DrawSearch() => WithSidebar("search", DrawSearchSide, DrawSearchColumns);
+    private void DrawSearch() => WithSidebar("search", DrawSearchSide, DrawSearchMain);
 
     /// <summary>The search box and, under it, what is in the index or what was found.</summary>
     private void DrawSearchSide()
@@ -252,39 +252,11 @@ public sealed class MainWindow : Window
         ImGui.Spacing();
     }
 
-    private void DrawSearchColumns()
+    private void DrawSearchMain()
     {
-        if (!ImGui.BeginTable("##searchcols", 2,
-                              ImGuiTableFlags.Resizable | ImGuiTableFlags.BordersInnerV |
-                              ImGuiTableFlags.SizingStretchProp))
-            return;
+        DrawRemembered();
 
-        ImGui.TableSetupColumn("##results", ImGuiTableColumnFlags.WidthStretch, 3);
-        ImGui.TableSetupColumn("##kept", ImGuiTableColumnFlags.WidthStretch, 2);
-        ImGui.TableNextRow();
-
-        ImGui.TableNextColumn();
-        if (ImGui.BeginChild("##searchresults", Vector2.Zero))
-            DrawSearchResults();
-        ImGui.EndChild();
-
-        ImGui.TableNextColumn();
-        if (ImGui.BeginChild("##searchkept", Vector2.Zero))
-            DrawRemembered();
-        ImGui.EndChild();
-
-        ImGui.EndTable();
-    }
-
-    private void DrawSearchResults()
-    {
-        ImGui.TextUnformatted("Results");
-
-        if (string.IsNullOrWhiteSpace(search))
-        {
-            WrappedDisabled("Search results show here.");
-            return;
-        }
+        if (string.IsNullOrWhiteSpace(search)) return;
 
         var hits = cachedHits;
         var hidden = cachedHidden;
@@ -681,15 +653,13 @@ public sealed class MainWindow : Window
     /// </summary>
     private void DrawRemembered()
     {
-        {
-            ImGui.TextUnformatted($"Remembered ({Cfg.WatchedLines.Count})");
+        if (Cfg.WatchedLines.Count == 0) return;
 
-            if (Cfg.WatchedLines.Count == 0)
-            {
-                WrappedDisabled("Tick a row in the results and its location is kept here. Useful " +
-                                "if you're gathering multiple items in one trip.");
-                return;
-            }
+        var header = $"Remembered ({Cfg.WatchedLines.Count})###remembered";
+        if (ImGui.CollapsingHeader(header, ImGuiTreeNodeFlags.DefaultOpen))
+        {
+            WrappedDisabled("Ticking the checkbox records that line's location to a remembered " +
+                            "list. Useful if you're gathering multiple items in one trip.");
 
             var clear = ImGui.Button("Clear All");
 
@@ -742,13 +712,18 @@ public sealed class MainWindow : Window
             var lines = Cfg.WatchedLines;
             var forget = -1;
 
-            // The list has a column of its own, so it takes whatever height is left there
-            // and scrolls inside it.
-            var flags = ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerV |
-                        ImGuiTableFlags.PadOuterX | ImGuiTableFlags.ScrollY;
+            // A long list gets a box of its own to scroll in. Left to grow, it pushed the
+            // search results off the bottom of the window as rows were ticked - and a row
+            // that drops out of sight the moment it is ticked looks like it was removed.
+            var boxed = lines.Count > 9;
 
-            var outer = new Vector2(0, Math.Max(ImGui.GetContentRegionAvail().Y,
-                                                ImGui.GetTextLineHeightWithSpacing() * 6));
+            var flags = ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerV |
+                        ImGuiTableFlags.PadOuterX;
+            if (boxed) flags |= ImGuiTableFlags.ScrollY;
+
+            var outer = boxed
+                ? new Vector2(0, ImGui.GetTextLineHeightWithSpacing() * 11)
+                : Vector2.Zero;
 
             // The two lists are rebuilt together, so they only differ in length on the
             // frame something was ticked elsewhere and not yet saved. Skip that frame.
@@ -757,7 +732,7 @@ public sealed class MainWindow : Window
             // a row under it for each remembered place, every second furnishing shaded.
             if (found.Count == lines.Count && ImGui.BeginTable("##rememberedtable", 5, flags, outer))
             {
-                ImGui.TableSetupScrollFreeze(0, 1);
+                if (boxed) ImGui.TableSetupScrollFreeze(0, 1);
 
                 ImGui.TableSetupColumn("##rm", ImGuiTableColumnFlags.WidthFixed, ImGui.GetFrameHeight());
                 ImGui.TableSetupColumn("Furnishing", ImGuiTableColumnFlags.WidthStretch, 5);
@@ -829,6 +804,8 @@ public sealed class MainWindow : Window
                 Cfg.Save(Plugin.PluginInterface);
             }
         }
+
+        ImGui.Separator();
     }
 
     // ---------- saved lists ----------
