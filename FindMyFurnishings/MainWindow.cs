@@ -673,75 +673,86 @@ public sealed class MainWindow : Window
             var found = Remembered();
             var lines = Cfg.WatchedLines;
             var forget = -1;
-            uint heading = 0;
 
             // A long list gets a box of its own to scroll in. Left to grow, it pushed the
             // search results off the bottom of the window as rows were ticked - and a row
             // that drops out of sight the moment it is ticked looks like it was removed.
-            var rowsToDraw = lines.Count;
-            uint counted = 0;
-            if (found.Count == lines.Count)
-                foreach (var i in rememberedOrder)
-                {
-                    if (lines[i].ItemId == counted) continue;
-                    counted = lines[i].ItemId;
-                    rowsToDraw++;
-                }
+            var boxed = lines.Count > 9;
 
-            var boxed = rowsToDraw > 9;
-            if (boxed)
-                ImGui.BeginChild("##rememberedlines",
-                                 new Vector2(0, ImGui.GetTextLineHeightWithSpacing() * 11));
+            var flags = ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerV |
+                        ImGuiTableFlags.PadOuterX;
+            if (boxed) flags |= ImGuiTableFlags.ScrollY;
+
+            var outer = boxed
+                ? new Vector2(0, ImGui.GetTextLineHeightWithSpacing() * 11)
+                : Vector2.Zero;
 
             // The two lists are rebuilt together, so they only differ in length on the
             // frame something was ticked elsewhere and not yet saved. Skip that frame.
-            if (found.Count == lines.Count)
+            //
+            // Drawn the way search results and saved lists are: a furnishing named once,
+            // a row under it for each remembered place, every second furnishing shaded.
+            if (found.Count == lines.Count && ImGui.BeginTable("##rememberedtable", 5, flags, outer))
             {
+                if (boxed) ImGui.TableSetupScrollFreeze(0, 1);
+
+                ImGui.TableSetupColumn("##rm", ImGuiTableColumnFlags.WidthFixed, ImGui.GetFrameHeight());
+                ImGui.TableSetupColumn("Furnishing", ImGuiTableColumnFlags.WidthStretch, 5);
+                ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthStretch, 5);
+                ImGui.TableSetupColumn("Qty", ImGuiTableColumnFlags.WidthFixed, 44);
+                ImGui.TableSetupColumn("Character", ImGuiTableColumnFlags.WidthStretch, 4);
+                ImGui.TableHeadersRow();
+
+                var smallIcon = ImGui.GetTextLineHeight();
+                var band = ImGui.GetColorU32(Band);
+                var shade = false;
+                var any = false;
+                uint last = 0;
+
                 foreach (var i in rememberedOrder)
                 {
                     var w = lines[i];
 
-                    if (w.ItemId != heading)
-                    {
-                        if (heading != 0) ImGui.Spacing();
-                        heading = w.ItemId;
+                    var named = !any || w.ItemId != last;
+                    if (any && w.ItemId != last) shade = !shade;
+                    any = true;
+                    last = w.ItemId;
 
-                        Icons.Draw(w.IconId, IconSize);
+                    ImGui.TableNextRow();
+                    if (shade) ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg0, band);
+
+                    ImGui.TableNextColumn();
+                    if (ImGui.SmallButton($"x###unwatch{i}")) forget = i;
+                    if (ImGui.IsItemHovered()) ImGui.SetTooltip("Forget this line.");
+
+                    ImGui.TableNextColumn();
+                    if (named)
+                    {
+                        Icons.Draw(w.IconId, smallIcon);
                         ImGui.SameLine();
                         ImGui.TextUnformatted(string.IsNullOrEmpty(w.Name) ? $"Item {w.ItemId}" : w.Name);
                     }
-
-                    ImGui.Indent();
-
-                    if (ImGui.SmallButton($"Forget###unwatch{i}")) forget = i;
-                    ImGui.SameLine();
 
                     var (location, who, kind, count) = found[i];
                     var spot = SpotNames.Label(w.Where) +
                                (string.IsNullOrEmpty(w.Detail) ? string.Empty : $" ({w.Detail})");
 
-                    if (location == null)
-                    {
-                        // Moved, taken out, or the place was removed since it was ticked.
-                        ImGui.TextDisabled($"{spot} - no longer recorded there.");
-                    }
-                    else
-                    {
-                        // Plain "x" rather than the multiplication sign: the font atlas is
-                        // not guaranteed to carry it, and a missing glyph box would look
-                        // like a bug in the very list meant to be easier to read.
-                        var text = $"{location} - {spot}" + (count > 1 ? $"  x{count:N0}" : string.Empty);
+                    ImGui.TableNextColumn();
 
-                        Colored(Tint(IsStored(w.Where), kind), text);
+                    // Null when it has moved, been taken out, or the place was removed
+                    // since it was ticked.
+                    if (location == null) ImGui.TextDisabled($"{spot} - no longer recorded there.");
+                    else Colored(Tint(IsStored(w.Where), kind), $"{location} - {spot}");
 
-                        Whose(who);
-                    }
+                    ImGui.TableNextColumn();
+                    if (location != null) ImGui.TextUnformatted($"{count:N0}");
 
-                    ImGui.Unindent();
+                    ImGui.TableNextColumn();
+                    if (who.Length > 0) ImGui.TextDisabled(who);
                 }
-            }
 
-            if (boxed) ImGui.EndChild();
+                ImGui.EndTable();
+            }
 
             if (clear)
             {
@@ -860,15 +871,6 @@ public sealed class MainWindow : Window
         return bare.Length > 0 && label.Contains(bare, StringComparison.OrdinalIgnoreCase)
             ? string.Empty
             : owner;
-    }
-
-    /// <summary>Whose it is, dimmed, on the end of the line just drawn.</summary>
-    private static void Whose(string who)
-    {
-        if (who.Length == 0) return;
-
-        ImGui.SameLine();
-        ImGui.TextDisabled($"- {who}");
     }
 
     private bool renameUnsaved;
@@ -1990,7 +1992,7 @@ public sealed class MainWindow : Window
         ImGui.Spacing();
         ImGui.Bullet();
         ImGui.SameLine();
-        Colored(Tint(true, PlaceKind.Owned), "Stored items");
+        Colored(Tint(true, PlaceKind.Owned), "Storeroom locations");
         ImGui.SameLine();
         ImGui.TextWrapped("are shown in this color. You can change the colors in Settings.");
 
@@ -2029,6 +2031,9 @@ public sealed class MainWindow : Window
 
     private void DrawSettings()
     {
+        ImGui.TextColored(Heading, "Recording");
+        ImGui.Spacing();
+
         var guest = Cfg.RecordSharedEstates;
         if (ImGui.Checkbox("Record guest estates for which you have housing privileges", ref guest))
         {
@@ -2051,24 +2056,39 @@ public sealed class MainWindow : Window
             Cfg.Save(Plugin.PluginInterface);
         }
 
-        var stack = Cfg.StackIdentical;
-        if (ImGui.Checkbox("Show identical items as one row with a count", ref stack))
-        {
-            Cfg.StackIdentical = stack;
-            Cfg.Save(Plugin.PluginInterface);
-        }
-
         var stale = Cfg.StaleAfterDays;
         ImGui.SetNextItemWidth(120);
-        if (ImGui.InputInt("Flag snapshots older than (days)", ref stale))
+        if (ImGui.InputInt("Mark recordings older than (days)", ref stale))
         {
             Cfg.StaleAfterDays = Math.Max(0, stale);
             Cfg.Save(Plugin.PluginInterface);
         }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("An old recording gets a * beside it in search results. 0 turns this off.");
+
+        ImGui.Spacing();
+        ImGui.Separator();
+        ImGui.TextColored(Heading, "Lists");
+        ImGui.Spacing();
+
+        var stack = Cfg.StackIdentical;
+        if (ImGui.Checkbox("Combine identical items into one row", ref stack))
+        {
+            Cfg.StackIdentical = stack;
+            Cfg.Save(Plugin.PluginInterface);
+        }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Six of the same lamp in one room show as one row with 6 in the Qty column.");
+
+        ImGui.TextDisabled("Furnishings are always listed A to Z. \"Sort by\" on the Search and " +
+                           "Saved Lists tabs orders the places one furnishing is in.");
 
         ImGui.Spacing();
         ImGui.Separator();
         ImGui.TextColored(Heading, "Text colors");
+        ImGui.Spacing();
+        ImGui.TextDisabled("Colors apply to where a furnishing is, not to its name. Anything in a " +
+                           "storeroom takes the Storeroom color, whichever estate it is in.");
         ImGui.Spacing();
 
         ColorBox("Storeroom", Cfg.ColorStoreroom);
