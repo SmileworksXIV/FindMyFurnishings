@@ -910,7 +910,7 @@ public sealed class MainWindow : Window
     /// rows that belong to one read as a block.
     /// </summary>
     /// <returns>The furnishing whose remove button was pressed, if one was.</returns>
-    private SavedItem? DrawCondensed(
+    private SavedItem? DrawSavedTable(
         SavedList list,
         Dictionary<uint, List<(string Text, string Who, bool Stored, PlaceKind Kind, int Count)>> where)
     {
@@ -999,15 +999,6 @@ public sealed class MainWindow : Window
 
         DrawViewOptions();
 
-        var condensed = Cfg.SavedCondensed;
-        if (ImGui.Checkbox("Condensed view", ref condensed))
-        {
-            Cfg.SavedCondensed = condensed;
-            Cfg.Save(Plugin.PluginInterface);
-        }
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Shows the list as a table, one row for each place a furnishing is in.");
-
         ImGui.Spacing();
         ImGui.Separator();
 
@@ -1061,44 +1052,7 @@ public sealed class MainWindow : Window
 
             ImGui.Spacing();
 
-            SavedItem? remove = null;
-
-            if (condensed) remove = DrawCondensed(list, where);
-            else foreach (var item in Ordered(list))
-            {
-                if (ImGui.SmallButton($"Remove###savedrm{list.Id}{item.ItemId}")) remove = item;
-                ImGui.SameLine();
-                Icons.Draw(item.IconId, IconSize);
-                ImGui.SameLine();
-                ImGui.TextUnformatted(string.IsNullOrEmpty(item.Name) ? $"Item {item.ItemId}" : item.Name);
-
-                ImGui.Indent();
-
-                if (!where.TryGetValue(item.ItemId, out var lines) || lines.Count == 0)
-                {
-                    // Recorded, but every copy is somewhere the options above leave out.
-                    // Saying "not recorded" there would be the opposite of true.
-                    ImGui.TextDisabled(savedBeforeFilters.GetValueOrDefault(item.ItemId) > 0
-                        ? "Hidden by the options above."
-                        : "Not recorded anywhere right now.");
-                }
-                else
-                {
-                    foreach (var (text, who, stored, kind, n) in lines)
-                    {
-                        // Plain "x" rather than the multiplication sign: the font atlas
-                        // is not guaranteed to carry it.
-                        var label = n > 1 ? $"{text}  x{n:N0}" : text;
-
-                        Colored(Tint(stored, kind), label);
-
-                        Whose(who);
-                    }
-                }
-
-                ImGui.Unindent();
-                ImGui.Spacing();
-            }
+            var remove = DrawSavedTable(list, where);
 
             if (remove != null)
             {
