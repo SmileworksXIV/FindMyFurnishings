@@ -722,6 +722,7 @@ public sealed class MainWindow : Window
                     if (shade) ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg0, band);
 
                     ImGui.TableNextColumn();
+                    HoverRow(smallIcon);
                     if (ImGui.SmallButton($"x###unwatch{i}")) forget = i;
                     if (ImGui.IsItemHovered()) ImGui.SetTooltip("Forget this line.");
 
@@ -905,6 +906,26 @@ public sealed class MainWindow : Window
         list.Items.OrderBy(i => i.Name, StringComparer.OrdinalIgnoreCase).ToList();
 
     private static readonly Vector4 Band = new(1f, 1f, 1f, 0.045f);
+    private static readonly Vector4 Hover = new(1f, 1f, 1f, 0.13f);
+
+    /// <summary>
+    /// Greys the table row the mouse is over. Called in a row's first cell, with the
+    /// height of the tallest thing the row holds.
+    /// </summary>
+    private static void HoverRow(float contentHeight)
+    {
+        // Not while a menu is open over the table, or the mouse is on another window.
+        if (!ImGui.IsWindowHovered()) return;
+
+        var pad = ImGui.GetStyle().CellPadding.Y;
+        var top = ImGui.GetCursorScreenPos().Y - pad;
+        var y = ImGui.GetMousePos().Y;
+
+        if (y < top || y >= top + contentHeight + (pad * 2)) return;
+
+        // The second background layer, so it shows over a shaded band too.
+        ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg1, ImGui.GetColorU32(Hover));
+    }
 
     /// <summary>
     /// A saved list as one table: a row for each place a furnishing is in, with the
@@ -946,6 +967,8 @@ public sealed class MainWindow : Window
                 if (shade) ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg0, band);
 
                 ImGui.TableNextColumn();
+                HoverRow(icon);
+
                 if (r == 0)
                 {
                     if (ImGui.SmallButton($"x###savedrm{list.Id}{item.ItemId}")) remove = item;
@@ -1825,6 +1848,7 @@ public sealed class MainWindow : Window
             if (showLocation && shade) ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg0, band);
 
             ImGui.TableNextColumn();
+            HoverRow(showLocation ? ImGui.GetFrameHeight() : Math.Max(ImGui.GetFrameHeight(), IconSize));
             var keep = Cfg.IsWatched(row.Source, p);
 
             // Numbered by row. Built from the item and its location, two rows could share
