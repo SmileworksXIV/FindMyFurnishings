@@ -23,11 +23,29 @@ public class Configuration : IPluginConfiguration
     public bool SearchStoredOnly { get; set; }
 
     /// <summary>
-    /// The order search results are listed in: 0 item name, 1 stored items first,
-    /// 2 inventories first, 3 quantity high to low, 4 quantity low to high. A plain number
-    /// so a config written by a build with more choices still loads in one with fewer.
+    /// The old sort setting, from when it ordered the whole list: 0 item name, 1 stored
+    /// items first, 2 inventories first, 3 quantity high to low, 4 quantity low to high.
+    /// Read once by <see cref="MigrateSort"/> and then left at -1.
     /// </summary>
     public int SearchSort { get; set; }
+
+    /// <summary>
+    /// How the places one furnishing is found in are ordered: 0 stored items first,
+    /// 1 quantity high to low, 2 quantity low to high. Furnishings themselves are always
+    /// listed by name.
+    /// </summary>
+    public int SortWithin { get; set; }
+
+    /// <summary>Carries the old sort setting over, once.</summary>
+    /// <returns>True when something changed and the config wants saving.</returns>
+    public bool MigrateSort()
+    {
+        if (SearchSort < 0) return false;
+
+        SortWithin = SearchSort switch { 3 => 1, 4 => 2, _ => 0 };
+        SearchSort = -1;
+        return true;
+    }
 
     /// <summary>
     /// Characters left OUT of a search, as they are written in the list.

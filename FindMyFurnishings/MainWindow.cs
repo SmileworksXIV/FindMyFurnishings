@@ -260,23 +260,22 @@ public sealed class MainWindow : Window
     /// changed: a different query, a different filter, or an index that has been written
     /// to since. Otherwise the previous results stand and the frame costs nothing.
     /// </summary>
-    private const int SortName = 0;
-    private const int SortStoredFirst = 1;
-    private const int SortInventoriesFirst = 2;
-    private const int SortQuantityHigh = 3;
-    private const int SortQuantityLow = 4;
+    private const int SortStoredFirst = 0;
+    private const int SortQuantityHigh = 1;
+    private const int SortQuantityLow = 2;
 
     private static readonly string[] SortNames =
     [
-        "Item Name",
         "Stored Items First",
-        "Inventories First",
         "Quantity (High -> Low)",
         "Quantity (Low -> High)",
     ];
 
-    /// <summary>The chosen order, or item name if the saved number means nothing here.</summary>
-    private int Sort => Cfg.SearchSort >= 0 && Cfg.SearchSort < SortNames.Length ? Cfg.SearchSort : SortName;
+    /// <summary>
+    /// How the places one furnishing is found in are ordered. Furnishings themselves are
+    /// always listed by name; this only decides which of a furnishing's places comes first.
+    /// </summary>
+    private int Sort => Cfg.SortWithin >= 0 && Cfg.SortWithin < SortNames.Length ? Cfg.SortWithin : SortStoredFirst;
 
     private void Refresh(string q)
     {
@@ -356,25 +355,14 @@ public sealed class MainWindow : Window
         hiddenByFilter = hidden;
         outOfScope = skipped;
 
-        // Storerooms on top, or bags, saddlebag and retainers on top; by name within
-        // each. The two quantity orders are applied when the table is drawn instead,
-        // because a row's count only exists once identical pieces have been stacked.
-        if (Sort is SortStoredFirst or SortInventoriesFirst)
-        {
-            var storedFirst = Sort == SortStoredFirst;
-
-            return hits
-                .OrderByDescending(h => storedFirst
-                    ? IsStored(h.Piece.Where)
-                    : h.Kind is PlaceKind.Carried or PlaceKind.Retainer)
-                .ThenBy(h => h.Piece.Name, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(h => h.Location, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-        }
+        // Always by name. Within one furnishing, storerooms first when that is the
+        // chosen order. The two quantity orders are applied when the table is drawn
+        // instead, because a row's count only exists once identical pieces are stacked.
+        var storedFirst = Sort == SortStoredFirst;
 
         return hits
-            .OrderByDescending(h => h.Piece.Name.StartsWith(needle, StringComparison.OrdinalIgnoreCase))
-            .ThenBy(h => h.Piece.Name, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(h => h.Piece.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenByDescending(h => storedFirst && IsStored(h.Piece.Where))
             .ThenBy(h => h.Location, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
@@ -400,6 +388,9 @@ public sealed class MainWindow : Window
 
         ImGui.AlignTextToFramePadding();
         ImGui.TextUnformatted("Sort by");
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Furnishings are always listed A to Z. This orders the places " +
+                             "one furnishing is found in.");
         ImGui.SameLine();
 
         ImGui.SetNextItemWidth(220);
@@ -409,7 +400,7 @@ public sealed class MainWindow : Window
             {
                 if (!ImGui.Selectable(SortNames[i], i == Sort)) continue;
 
-                Cfg.SearchSort = i;
+                Cfg.SortWithin = i;
                 Cfg.Save(Plugin.PluginInterface);
             }
 
@@ -843,9 +834,6 @@ public sealed class MainWindow : Window
                 var first = sort switch
                 {
                     SortStoredFirst => b.Stored.CompareTo(a.Stored),
-                    SortInventoriesFirst =>
-                        (b.Kind is PlaceKind.Carried or PlaceKind.Retainer)
-                            .CompareTo(a.Kind is PlaceKind.Carried or PlaceKind.Retainer),
                     SortQuantityHigh => b.Count.CompareTo(a.Count),
                     SortQuantityLow => a.Count.CompareTo(b.Count),
                     _ => 0,
@@ -910,25 +898,94 @@ public sealed class MainWindow : Window
         base.OnClose();
     }
 
+    /// <summary>The furnishings of a saved list, by name. Always by name.</summary>
+    private static List<SavedItem> Ordered(SavedList list) =>
+        list.Items.OrderBy(i => i.Name, StringComparer.OrdinalIgnoreCase).ToList();
+
+    private static readonly Vector4 Band = new(1f, 1f, 1f, 0.045f);
+
     /// <summary>
-    /// The furnishings of a saved list in the chosen order: by name, or by how many are
-    /// showing for the two quantity orders.
+    /// A saved list as one table: a row for each place a furnishing is in, with the
+    /// furnishing named on its first row only. Every second furnishing is shaded, so the
+    /// rows that belong to one read as a block.
     /// </summary>
-    private List<SavedItem> Ordered(
+    /// <returns>The furnishing whose remove button was pressed, if one was.</returns>
+    private SavedItem? DrawCondensed(
         SavedList list,
         Dictionary<uint, List<(string Text, string Who, bool Stored, PlaceKind Kind, int Count)>> where)
     {
-        int Showing(SavedItem i) =>
-            where.TryGetValue(i.ItemId, out var lines) ? lines.Sum(l => l.Count) : 0;
+        SavedItem? remove = null;
 
-        return Sort switch
+        if (!ImGui.BeginTable($"##savedtable{list.Id}", 5,
+                              ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerV |
+                              ImGuiTableFlags.PadOuterX))
+            return null;
+
+        var icon = ImGui.GetTextLineHeight();
+        var band = ImGui.GetColorU32(Band);
+
+        ImGui.TableSetupColumn("##rm", ImGuiTableColumnFlags.WidthFixed, ImGui.GetFrameHeight());
+        ImGui.TableSetupColumn("Furnishing", ImGuiTableColumnFlags.WidthStretch, 5);
+        ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthStretch, 5);
+        ImGui.TableSetupColumn("Qty", ImGuiTableColumnFlags.WidthFixed, 44);
+        ImGui.TableSetupColumn("Character", ImGuiTableColumnFlags.WidthStretch, 4);
+        ImGui.TableHeadersRow();
+
+        var shade = false;
+
+        foreach (var item in Ordered(list))
         {
-            SortQuantityHigh => list.Items.OrderByDescending(Showing)
-                                    .ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase).ToList(),
-            SortQuantityLow => list.Items.OrderBy(Showing)
-                                   .ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase).ToList(),
-            _ => list.Items.OrderBy(i => i.Name, StringComparer.OrdinalIgnoreCase).ToList(),
-        };
+            where.TryGetValue(item.ItemId, out var lines);
+            var rows = Math.Max(1, lines?.Count ?? 0);
+
+            for (var r = 0; r < rows; r++)
+            {
+                ImGui.TableNextRow();
+                if (shade) ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg0, band);
+
+                ImGui.TableNextColumn();
+                if (r == 0)
+                {
+                    if (ImGui.SmallButton($"x###savedrm{list.Id}{item.ItemId}")) remove = item;
+                    if (ImGui.IsItemHovered()) ImGui.SetTooltip("Remove from this list.");
+                }
+
+                ImGui.TableNextColumn();
+                if (r == 0)
+                {
+                    Icons.Draw(item.IconId, icon);
+                    ImGui.SameLine();
+                    ImGui.TextUnformatted(string.IsNullOrEmpty(item.Name) ? $"Item {item.ItemId}" : item.Name);
+                }
+
+                ImGui.TableNextColumn();
+
+                if (lines == null || lines.Count == 0)
+                {
+                    ImGui.TextDisabled(savedBeforeFilters.GetValueOrDefault(item.ItemId) > 0
+                        ? "Hidden by the options above."
+                        : "Not recorded anywhere right now.");
+                    ImGui.TableNextColumn();
+                    ImGui.TableNextColumn();
+                    continue;
+                }
+
+                var (text, who, stored, kind, n) = lines[r];
+
+                Colored(Tint(stored, kind), text);
+
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted($"{n:N0}");
+
+                ImGui.TableNextColumn();
+                if (who.Length > 0) ImGui.TextDisabled(who);
+            }
+
+            shade = !shade;
+        }
+
+        ImGui.EndTable();
+        return remove;
     }
 
     private void DrawSavedLists()
@@ -949,7 +1006,7 @@ public sealed class MainWindow : Window
             Cfg.Save(Plugin.PluginInterface);
         }
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Puts each furnishing and where it is on one line.");
+            ImGui.SetTooltip("Shows the list as a table, one row for each place a furnishing is in.");
 
         ImGui.Spacing();
         ImGui.Separator();
@@ -1006,7 +1063,8 @@ public sealed class MainWindow : Window
 
             SavedItem? remove = null;
 
-            foreach (var item in Ordered(list, where))
+            if (condensed) remove = DrawCondensed(list, where);
+            else foreach (var item in Ordered(list))
             {
                 if (ImGui.SmallButton($"Remove###savedrm{list.Id}{item.ItemId}")) remove = item;
                 ImGui.SameLine();
@@ -1014,16 +1072,10 @@ public sealed class MainWindow : Window
                 ImGui.SameLine();
                 ImGui.TextUnformatted(string.IsNullOrEmpty(item.Name) ? $"Item {item.ItemId}" : item.Name);
 
-                // Condensed, the first place a furnishing is goes on the name's own line.
-                // Most are in one place, so most take one line.
-                var first = condensed;
-
                 ImGui.Indent();
 
                 if (!where.TryGetValue(item.ItemId, out var lines) || lines.Count == 0)
                 {
-                    if (first) ImGui.SameLine(0, 18f);
-
                     // Recorded, but every copy is somewhere the options above leave out.
                     // Saying "not recorded" there would be the opposite of true.
                     ImGui.TextDisabled(savedBeforeFilters.GetValueOrDefault(item.ItemId) > 0
@@ -1038,9 +1090,6 @@ public sealed class MainWindow : Window
                         // is not guaranteed to carry it.
                         var label = n > 1 ? $"{text}  x{n:N0}" : text;
 
-                        if (first) ImGui.SameLine(0, 18f);
-                        first = false;
-
                         Colored(Tint(stored, kind), label);
 
                         Whose(who);
@@ -1048,7 +1097,7 @@ public sealed class MainWindow : Window
                 }
 
                 ImGui.Unindent();
-                if (!condensed) ImGui.Spacing();
+                ImGui.Spacing();
             }
 
             if (remove != null)
@@ -1645,10 +1694,11 @@ public sealed class MainWindow : Window
             // row's, which does not exist until Grouped has run.
             if (Sort is SortQuantityHigh or SortQuantityLow)
             {
+                var byName = made.Rows.OrderBy(r => r.Row.Piece.Name, StringComparer.OrdinalIgnoreCase);
+
                 made.Rows = (Sort == SortQuantityHigh
-                        ? made.Rows.OrderByDescending(r => r.Count)
-                        : made.Rows.OrderBy(r => r.Count))
-                    .ThenBy(r => r.Row.Piece.Name, StringComparer.OrdinalIgnoreCase)
+                        ? byName.ThenByDescending(r => r.Count)
+                        : byName.ThenBy(r => r.Count))
                     .ThenBy(r => r.Row.Location, StringComparer.OrdinalIgnoreCase)
                     .ToList();
             }
@@ -2021,9 +2071,9 @@ public sealed class MainWindow : Window
         ColorBox("Storeroom", Cfg.ColorStoreroom);
         ColorBox("Inventory", Cfg.ColorInventory);
         ColorBox("Retainers", Cfg.ColorRetainers);
-        ColorBox("Owned Estates", Cfg.ColorOwned);
-        ColorBox("Free Company Estate", Cfg.ColorCompany);
-        ColorBox("Guest Estates", Cfg.ColorGuest);
+        ColorBox("Owned Estates (Placed)", Cfg.ColorOwned);
+        ColorBox("Free Company Estate (Placed)", Cfg.ColorCompany);
+        ColorBox("Guest Estates (Placed)", Cfg.ColorGuest);
 
         if (ImGui.Button("Reset colors"))
         {

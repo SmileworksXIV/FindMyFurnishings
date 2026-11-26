@@ -344,7 +344,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
 
         foreach (var key in chests) Config.Holdings.Remove(key);
 
-        if (Config.MigrateWatched())
+        if (Config.MigrateSort() | Config.MigrateWatched())
             Log.Information("[FMF] Remembered list now keeps each line separately.");
 
         Config.Save(PluginInterface);
