@@ -161,7 +161,30 @@ public sealed class MainWindow : Window
 
     // ---------- search ----------
 
-    private void DrawSearch()
+    /// <summary>
+    /// The view options down the left, and the tab's own content beside them.
+    ///
+    /// They used to sit above the results, where five rows of tick boxes pushed the list
+    /// they were filtering halfway down the window.
+    /// </summary>
+    private void WithSidebar(string id, Action body)
+    {
+        var width = ImGui.GetFontSize() * 14.5f;
+
+        if (ImGui.BeginChild($"##side{id}", new Vector2(width, 0)))
+            DrawViewOptions();
+        ImGui.EndChild();
+
+        ImGui.SameLine();
+
+        if (ImGui.BeginChild($"##main{id}", Vector2.Zero))
+            body();
+        ImGui.EndChild();
+    }
+
+    private void DrawSearch() => WithSidebar("search", DrawSearchBody);
+
+    private void DrawSearchBody()
     {
         ImGui.SetNextItemWidth(-1);
         ImGui.InputTextWithHint("##q", "Search every indexed furnishing...", ref search, 100);
@@ -205,10 +228,6 @@ public sealed class MainWindow : Window
                 ImGui.TextDisabled(line);
             }
         }
-
-        ImGui.Spacing();
-
-        DrawViewOptions();
 
         ImGui.Spacing();
         DrawRemembered();
@@ -386,14 +405,13 @@ public sealed class MainWindow : Window
             ImGui.SetTooltip("Hides anything already placed, leaving what is in a storeroom, " +
                              "your bags or a retainer.");
 
-        ImGui.AlignTextToFramePadding();
+        ImGui.Spacing();
         ImGui.TextUnformatted("Sort by");
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Furnishings are always listed A to Z. This orders the places " +
                              "one furnishing is found in.");
-        ImGui.SameLine();
 
-        ImGui.SetNextItemWidth(220);
+        ImGui.SetNextItemWidth(-1);
         if (ImGui.BeginCombo("##sort", SortNames[Sort]))
         {
             for (var i = 0; i < SortNames.Length; i++)
@@ -1013,7 +1031,9 @@ public sealed class MainWindow : Window
         return remove;
     }
 
-    private void DrawSavedLists()
+    private void DrawSavedLists() => WithSidebar("saved", DrawSavedListsBody);
+
+    private void DrawSavedListsBody()
     {
         if (Cfg.SavedLists.Count == 0)
         {
@@ -1021,11 +1041,6 @@ public sealed class MainWindow : Window
                               "\"Save as new list\" on the Remembered list.");
             return;
         }
-
-        DrawViewOptions();
-
-        ImGui.Spacing();
-        ImGui.Separator();
 
         var where = SavedWhere();
         SavedList? delete = null;
