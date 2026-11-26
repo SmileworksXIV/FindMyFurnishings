@@ -1683,8 +1683,12 @@ public sealed class MainWindow : Window
         // not, which left a short list - two things in your bags - sitting above a screen
         // of nothing. Only ask for a scroll region once there is enough to scroll; below
         // that the table hugs its rows and the window scrolls instead.
-        var flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH |
-                    ImGuiTableFlags.SizingStretchProp;
+        //
+        // Search results are drawn the way a saved list is: a furnishing named once, a
+        // row under it for each place it is in, and every second furnishing shaded.
+        var flags = showLocation
+            ? ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.PadOuterX
+            : ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingStretchProp;
 
         // Search results get a button that unticks every row shown in one press. The
         // header box can do it too, but only once everything is ticked - with some rows
@@ -1728,10 +1732,15 @@ public sealed class MainWindow : Window
         if (!ImGui.BeginTable(id, cols, flags, outer)) return;
 
         ImGui.TableSetupColumn("##keep", ImGuiTableColumnFlags.WidthFixed, 26);
-        ImGui.TableSetupColumn("##icon", ImGuiTableColumnFlags.WidthFixed, IconSize + 6);
-        ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch, 3);
+        if (!showLocation) ImGui.TableSetupColumn("##icon", ImGuiTableColumnFlags.WidthFixed, IconSize + 6);
+        ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch, showLocation ? 5 : 3);
         ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthStretch, 2);
-        if (showLocation) ImGui.TableSetupColumn("Property", ImGuiTableColumnFlags.WidthStretch, 2);
+
+        if (showLocation)
+        {
+            ImGui.TableSetupColumn("Property", ImGuiTableColumnFlags.WidthStretch, 4);
+            ImGui.TableSetupColumn("Qty", ImGuiTableColumnFlags.WidthFixed, 44);
+        }
 
         // The header row by hand, so its first cell can hold a tick box for the whole
         // table. Ticked when every row shown is remembered; clicking it remembers them
@@ -1770,10 +1779,14 @@ public sealed class MainWindow : Window
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip(allKept ? "Untick every row shown." : "Tick every row shown.");
 
+        if (!showLocation)
+        {
+            ImGui.TableNextColumn();
+            ImGui.TableHeader("##icon");
+        }
+
         ImGui.TableNextColumn();
-        ImGui.TableHeader("##icon");
-        ImGui.TableNextColumn();
-        ImGui.TableHeader("Item");
+        ImGui.TableHeader(showLocation ? "Furnishing" : "Item");
         ImGui.TableNextColumn();
         ImGui.TableHeader("Where");
 
@@ -1781,16 +1794,33 @@ public sealed class MainWindow : Window
         {
             ImGui.TableNextColumn();
             ImGui.TableHeader("Property");
+            ImGui.TableNextColumn();
+            ImGui.TableHeader("Qty");
         }
 
         var index = 0;
         Piece? picked = null;
         var totals = kept.Totals;
 
+        var smallIcon = ImGui.GetTextLineHeight();
+        var band = ImGui.GetColorU32(Band);
+        var shade = false;
+        var any = false;
+        uint lastItem = 0;
+
         foreach (var (row, count) in shown)
         {
             var p = row.Piece;
+
+            // Rows are in name order, so a furnishing's places sit together. The name is
+            // written on the first of them only.
+            var named = !showLocation || !any || p.ItemId != lastItem;
+            if (showLocation && any && p.ItemId != lastItem) shade = !shade;
+            any = true;
+            lastItem = p.ItemId;
+
             ImGui.TableNextRow();
+            if (showLocation && shade) ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg0, band);
 
             ImGui.TableNextColumn();
             var keep = Cfg.IsWatched(row.Source, p);
@@ -1809,8 +1839,11 @@ public sealed class MainWindow : Window
                     Cfg.Save(Plugin.PluginInterface);
             }
 
-            ImGui.TableNextColumn();
-            Icons.Draw(p.IconId, IconSize);
+            if (!showLocation)
+            {
+                ImGui.TableNextColumn();
+                Icons.Draw(p.IconId, IconSize);
+            }
 
             // Tinted so a list can be read at a glance for what is out in the room, what
             // is in the storeroom and whose place it is in. The colours are in Settings.
@@ -1818,24 +1851,37 @@ public sealed class MainWindow : Window
 
             // Plain "x" rather than the multiplication sign: the font atlas is not
             // guaranteed to carry it, and a missing glyph would look like a fault.
-            var label = count > 1 ? $"{p.Name}  x{count:N0}" : p.Name;
+            var label = !showLocation && count > 1 ? $"{p.Name}  x{count:N0}" : p.Name;
 
             ImGui.TableNextColumn();
-            Colored(tint, label);
 
-            // The name is a link: click it for the menu that adds it to a saved list.
-            if (ImGui.IsItemHovered())
+            if (named)
             {
-                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                ImGui.SetTooltip("Click to add this furnishing to a saved list.");
-                if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) picked = p;
-            }
+                if (showLocation)
+                {
+                    Icons.Draw(p.IconId, smallIcon);
+                    ImGui.SameLine();
+                    ImGui.TextUnformatted(label);
+                }
+                else
+                {
+                    Colored(tint, label);
+                }
 
-            // Only where it adds something: one row already shows its own count.
-            if (totals != null && totals.TryGetValue(p.ItemId, out var sum) && sum.Rows > 1)
-            {
-                ImGui.SameLine();
-                ImGui.TextDisabled($"- {sum.Total:N0} total");
+                // The name is a link: click it for the menu that adds it to a saved list.
+                if (ImGui.IsItemHovered())
+                {
+                    ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                    ImGui.SetTooltip("Click to add this furnishing to a saved list.");
+                    if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) picked = p;
+                }
+
+                // Only where it adds something: one row already shows its own count.
+                if (totals != null && totals.TryGetValue(p.ItemId, out var sum) && sum.Rows > 1)
+                {
+                    ImGui.SameLine();
+                    ImGui.TextDisabled($"- {sum.Total:N0} total");
+                }
             }
 
             ImGui.TableNextColumn();
@@ -1860,6 +1906,9 @@ public sealed class MainWindow : Window
                             : "Recorded a while ago. Your own changes re-record themselves, so " +
                               "this only drifts if someone else rearranged the place.");
                 }
+
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted($"{count:N0}");
             }
         }
 
