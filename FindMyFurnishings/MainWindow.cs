@@ -2226,10 +2226,18 @@ public sealed class MainWindow : Window
                           "character inventories and estates that you have house editing " +
                           "privileges to.");
         ImGui.Spacing();
-        ImGui.TextWrapped("Estates: step inside and open the Furnishings window, then the " +
-                          "Storeroom. Each has to be opened once. Do the same in the yard.");
+        ImGui.TextUnformatted("Estates");
+        ImGui.TextWrapped("1. Stand inside the estate and open Housing -> Indoor Furnishings.");
+        ImGui.TextWrapped("2. Click the Storeroom tab so stored items load too.");
+        ImGui.TextWrapped("3. Step out to the yard and do the same with Outdoor Furnishings.");
         ImGui.Spacing();
-        ImGui.TextWrapped("Inventories: open your inventory, saddlebag or retainer.");
+        ImGui.TextWrapped("It may take several seconds to fully load items when the window is opened.");
+        ImGui.Spacing();
+        ImGui.TextWrapped("Each estate only needs this once. After that, FMF updates the record " +
+                          "whenever you have the window open.");
+        ImGui.Spacing();
+        ImGui.TextUnformatted("Inventories");
+        ImGui.TextWrapped("Open your inventory, saddlebag or retainer.");
         ImGui.Spacing();
         ImGui.TextWrapped("A message in chat confirms each recording:");
         ImGui.TextDisabled("    [FMF] Private Estate (Owned - Mist, Ward 1, Plot 1): 300 placed, 88 stored.");
