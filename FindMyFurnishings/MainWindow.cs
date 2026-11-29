@@ -761,7 +761,7 @@ public sealed class MainWindow : Window
 
                     ImGui.TableNextColumn();
                     HoverRow(smallIcon);
-                    if (ImGui.SmallButton($"x###unwatch{i}")) forget = i;
+                    if (CrossButton($"###unwatch{i}")) forget = i;
                     if (ImGui.IsItemHovered()) ImGui.SetTooltip("Forget this line.");
 
                     ImGui.TableNextColumn();
@@ -945,6 +945,37 @@ public sealed class MainWindow : Window
     private static readonly Vector4 Hover = new(1f, 1f, 1f, 0.13f);
 
     /// <summary>
+    /// A small square button with a cross drawn in its exact centre.
+    ///
+    /// Drawn, not written: a lower-case x sits on the text baseline, which left it low and
+    /// to one side in a button made to fit it.
+    /// </summary>
+    private static bool CrossButton(string id)
+    {
+        var size = ImGui.GetTextLineHeight();
+        var min = ImGui.GetCursorScreenPos();
+        var max = min + new Vector2(size, size);
+
+        var clicked = ImGui.InvisibleButton(id, new Vector2(size, size));
+
+        var fill = ImGui.GetColorU32(ImGui.IsItemActive() ? ImGuiCol.ButtonActive
+            : ImGui.IsItemHovered() ? ImGuiCol.ButtonHovered
+            : ImGuiCol.Button);
+
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(min, max, fill, ImGui.GetStyle().FrameRounding);
+
+        var centre = new Vector2(MathF.Floor(min.X + (size / 2f)) + 0.5f, MathF.Floor(min.Y + (size / 2f)) + 0.5f);
+        var arm = MathF.Round(size * 0.22f);
+        var ink = ImGui.GetColorU32(ImGuiCol.Text);
+
+        draw.AddLine(centre - new Vector2(arm, arm), centre + new Vector2(arm, arm), ink, 1.5f);
+        draw.AddLine(centre + new Vector2(-arm, arm), centre + new Vector2(arm, -arm), ink, 1.5f);
+
+        return clicked;
+    }
+
+    /// <summary>
     /// Greys the table row the mouse is over. Called in a row's first cell, with the
     /// height of the tallest thing the row holds.
     /// </summary>
@@ -1007,7 +1038,7 @@ public sealed class MainWindow : Window
 
                 if (r == 0)
                 {
-                    if (ImGui.SmallButton($"x###savedrm{list.Id}{item.ItemId}")) remove = item;
+                    if (CrossButton($"###savedrm{list.Id}{item.ItemId}")) remove = item;
                     if (ImGui.IsItemHovered()) ImGui.SetTooltip("Remove from this list.");
                 }
 
