@@ -151,7 +151,7 @@ public sealed class MainWindow : Window
             if (ImGui.BeginTabItem("Saved Lists")) { DrawSavedLists(); ImGui.EndTabItem(); }
             if (ImGui.BeginTabItem("Settings")) { DrawSettings(); ImGui.EndTabItem(); }
             if (ImGui.BeginTabItem("Removal")) { DrawRemoval(); ImGui.EndTabItem(); }
-            if (ImGui.BeginTabItem("Instructions")) { DrawHelp(); ImGui.EndTabItem(); }
+            if (ImGui.BeginTabItem("Support")) { DrawHelp(); ImGui.EndTabItem(); }
             ImGui.EndTabBar();
         }
 
@@ -2051,26 +2051,11 @@ public sealed class MainWindow : Window
 
     private void DrawHelp()
     {
+        ImGui.TextColored(Heading, "Getting started");
+        ImGui.Spacing();
         ImGui.TextWrapped("This tool creates a searchable index of your furnishings across all " +
                           "character inventories and estates that you have house editing " +
                           "privileges to.");
-
-        ImGui.Spacing();
-        ImGui.TextUnformatted("The following is recordable:");
-        ImGui.Spacing();
-        Point("Private Estates - indoors and yard (placed items and storeroom)");
-        Point("Apartment");
-        Point("Private Chambers");
-        Point("Free Company estates you have editing access to - indoors and yard");
-        Point("Inventory, chocobo saddlebag and retainers");
-
-        ImGui.Spacing();
-        ImGui.TextWrapped("Only furnishing items are logged. Guest estates and Free Company " +
-                          "estates can be turned off in Settings.");
-
-        ImGui.Spacing();
-        ImGui.Separator();
-        ImGui.TextColored(Heading, "Getting started");
         ImGui.Spacing();
         ImGui.TextWrapped("Estates: step inside and open the Furnishings window, then the " +
                           "Storeroom. Each has to be opened once. Do the same in the yard.");
@@ -2085,33 +2070,6 @@ public sealed class MainWindow : Window
 
         ImGui.Spacing();
         ImGui.Separator();
-        ImGui.TextColored(Heading, "Remembered list");
-        ImGui.Spacing();
-        ImGui.TextWrapped("Tick the checkbox next to a line and it stays on the Search tab. " +
-                          "Each line is ticked on its own, so you can pick the copies you're " +
-                          "going to fetch. Useful if you're gathering multiple items in one " +
-                          "trip. Holds up to 50.");
-        ImGui.Spacing();
-        ImGui.Bullet();
-        ImGui.SameLine();
-        Colored(Tint(true, PlaceKind.Owned), "Storeroom locations");
-        ImGui.SameLine();
-        ImGui.TextWrapped("are shown in this color. You can change the colors in Settings.");
-
-        ImGui.Spacing();
-        ImGui.Separator();
-        ImGui.TextColored(Heading, "Saved Lists");
-        ImGui.Spacing();
-        ImGui.TextWrapped("Press \"Save as new list\" on the Remembered list to keep its " +
-                          "furnishings under a name, or \"Add to existing list\" to put them " +
-                          "on one you already have. A saved list always shows where every copy " +
-                          "is right now, so it stays current as you move things.");
-        ImGui.Spacing();
-        ImGui.TextWrapped("To add to a list later, click a furnishing's name anywhere and pick " +
-                          "the list.");
-
-        ImGui.Spacing();
-        ImGui.Separator();
         ImGui.TextColored(Heading, "Commands");
         ImGui.Spacing();
         Point("/fmf or /fsearch - open the window");
@@ -2119,14 +2077,6 @@ public sealed class MainWindow : Window
         Point("/fmf here - record this property now");
         Point("/fmf bags - rescan bags, saddlebag and retainers");
         Point("/fmf dump - write diagnostics to the log, for reporting a problem");
-
-        ImGui.Spacing();
-        ImGui.Separator();
-        ImGui.TextColored(Heading, "Your data");
-        ImGui.Spacing();
-        ImGui.TextWrapped("Everything is saved locally, in a file on your computer, and is never " +
-                          "sent anywhere. You can remove any estate or container under the " +
-                          "Removal tab.");
     }
 
     // ---------- settings ----------
