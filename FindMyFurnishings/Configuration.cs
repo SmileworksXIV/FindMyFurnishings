@@ -48,6 +48,15 @@ public class Configuration : IPluginConfiguration
     }
 
     /// <summary>
+    /// List each furnishing's places in the character order from Settings, before the
+    /// "Sort by" choice is applied.
+    /// </summary>
+    public bool CharacterPriority { get; set; }
+
+    /// <summary>Show the Character column in search results, Remembered and saved lists.</summary>
+    public bool ShowCharacterColumn { get; set; } = true;
+
+    /// <summary>
     /// Characters left OUT of a search, as they are written in the list.
     ///
     /// Kept as the ones switched off rather than the ones switched on, so a character
@@ -74,7 +83,7 @@ public class Configuration : IPluginConfiguration
 
     /// <summary>
     /// Characters in the order the player put them in, as "Name (World)". It decides the
-    /// order of the Furnishings tab and the sidebar, and is what "Character Priority"
+    /// order of the Furnishings tab and the sidebar, and is what "Character priority"
     /// sorts by. A character not on it comes after those that are.
     /// </summary>
     public List<string> CharacterOrder { get; set; } = new();

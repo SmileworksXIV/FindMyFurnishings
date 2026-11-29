@@ -344,6 +344,13 @@ public sealed unsafe class Plugin : IDalamudPlugin
 
         foreach (var key in chests) Config.Holdings.Remove(key);
 
+        // Character priority was briefly a fourth "Sort by" choice. It is a tick box now.
+        if (Config.SortWithin == 3)
+        {
+            Config.SortWithin = 0;
+            Config.CharacterPriority = true;
+        }
+
         if (Config.MigrateSort() | Config.MigrateWatched())
             Log.Information("[FMF] Remembered list now keeps each line separately.");
 
@@ -1079,6 +1086,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
         if (save) Config.Save(PluginInterface);
     }
 
+    private static string Held(int n) => $"{n:N0} furnishing{(n == 1 ? "" : "s")}";
+
     private void ScanBags(bool force, bool announce)
     {
         var who = LocalPlayerName;
@@ -1106,7 +1115,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
 
         if (force)
             ChatGui.Print($"[FMF] Scanned bags, saddlebag and retainers - " +
-                          $"{Config.Holdings.Values.Sum(h => h.Pieces.Count):N0} furnishings held.");
+                          $"{Held(Config.Holdings.Values.Sum(h => h.Pieces.Count))} held.");
     }
 
     /// <summary>

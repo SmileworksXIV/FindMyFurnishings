@@ -226,7 +226,7 @@ public sealed class MainWindow : Window
             var pieces = Cfg.Properties.Values.Sum(p => p.Pieces.Count)
                        + Cfg.Holdings.Values.Sum(h => h.Pieces.Count);
 
-            ImGui.TextWrapped($"{pieces:N0} furnishings indexed across {places} " +
+            ImGui.TextWrapped($"{pieces:N0} {(pieces == 1 ? "furnishing" : "furnishings")} indexed across {places} " +
                               $"{(places == 1 ? "property" : "properties")} and " +
                               $"{Cfg.Holdings.Count} other " +
                               $"{(Cfg.Holdings.Count == 1 ? "container" : "containers")}.");
@@ -272,7 +272,8 @@ public sealed class MainWindow : Window
         {
             if (hidden > 0)
                 WrappedColored(Warn,
-                    $"All {hidden:N0} of them are placed. Untick \"View stored items only\" to see where.");
+                    (hidden == 1 ? "The only match is placed." : $"All {hidden:N0} matches are placed.") +
+                    " Untick \"View stored items only\" to see where.");
             else
                 WrappedDisabled(Cfg.SearchStoredOnly
                     ? "Nothing stored matching that, and nothing placed either."
@@ -305,15 +306,54 @@ public sealed class MainWindow : Window
     private const int SortStoredFirst = 0;
     private const int SortQuantityHigh = 1;
     private const int SortQuantityLow = 2;
-    private const int SortCharacter = 3;
 
     private static readonly string[] SortNames =
     [
         "Stored Items First",
         "Quantity (High -> Low)",
         "Quantity (Low -> High)",
-        "Character Priority",
     ];
+
+    /// <summary>Whether the Character column is drawn in the three lists that have one.</summary>
+    private bool ShowWho => Cfg.ShowCharacterColumn;
+
+    /// <summary>
+    /// The Qty heading. Clicking it sorts by quantity, largest first; clicking again
+    /// turns it round. It sets the same choice the "Sort by" box does.
+    /// </summary>
+    private void QtyHeader()
+    {
+        ImGui.TableHeader("Qty");
+
+        if (ImGui.IsItemClicked())
+        {
+            Cfg.SortWithin = Sort == SortQuantityHigh ? SortQuantityLow : SortQuantityHigh;
+            Cfg.Save(Plugin.PluginInterface);
+        }
+
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Click to sort by quantity. Click again to reverse it.");
+    }
+
+    /// <summary>The heading row of the Remembered list and of a saved list.</summary>
+    private void ListHeaders()
+    {
+        ImGui.TableNextRow(ImGuiTableRowFlags.Headers);
+
+        ImGui.TableNextColumn();
+        ImGui.TableHeader("##rm");
+        ImGui.TableNextColumn();
+        ImGui.TableHeader("Furnishing");
+        ImGui.TableNextColumn();
+        ImGui.TableHeader("Where");
+        ImGui.TableNextColumn();
+        QtyHeader();
+
+        if (!ShowWho) return;
+
+        ImGui.TableNextColumn();
+        ImGui.TableHeader("Character");
+    }
 
     /// <summary>
     /// Where a character comes in the order set in Settings. Anyone not on that list
@@ -332,6 +372,10 @@ public sealed class MainWindow : Window
     /// </summary>
     private static string PlaceText(string label, PlaceKind kind, Spot where, string detail)
     {
+        // A retainer is already called one - "Name (retainer)" - so only the page follows.
+        if (kind == PlaceKind.Retainer)
+            return string.IsNullOrEmpty(detail) ? label : $"{label} - {detail}";
+
         var spot = SpotNames.Label(where) + (string.IsNullOrEmpty(detail) ? string.Empty : $" ({detail})");
         return kind == PlaceKind.Carried ? spot : $"{label} - {spot}";
     }
@@ -423,8 +467,8 @@ public sealed class MainWindow : Window
         // Always by name. Within one furnishing, storerooms first when that is the
         // chosen order. The two quantity orders are applied when the table is drawn
         // instead, because a row's count only exists once identical pieces are stacked.
-        var byCharacter = Sort == SortCharacter;
-        var storedFirst = Sort == SortStoredFirst || byCharacter;
+        var byCharacter = Cfg.CharacterPriority;
+        var storedFirst = Sort == SortStoredFirst;
 
         return hits
             .OrderBy(h => h.Piece.Name, StringComparer.OrdinalIgnoreCase)
@@ -455,12 +499,30 @@ public sealed class MainWindow : Window
             ImGui.SetTooltip("Hides anything already placed, leaving what is in a storeroom, " +
                              "your bags or a retainer.");
 
+        var priority = Cfg.CharacterPriority;
+        if (ImGui.Checkbox("Character priority", ref priority))
+        {
+            Cfg.CharacterPriority = priority;
+            Cfg.Save(Plugin.PluginInterface);
+        }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Lists each furnishing's places in your character order from " +
+                             "Settings first, then by the \"Sort by\" choice.");
+
+        var showWho = Cfg.ShowCharacterColumn;
+        if (ImGui.Checkbox("Show Character column", ref showWho))
+        {
+            Cfg.ShowCharacterColumn = showWho;
+            Cfg.Save(Plugin.PluginInterface);
+        }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Untick to hide the Character column and make room for a narrower window.");
+
         ImGui.Spacing();
         ImGui.TextUnformatted("Sort by");
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Furnishings are always listed A to Z. This orders the places " +
-                             "one furnishing is found in. Character Priority uses the order " +
-                             "set in Settings.");
+                             "one furnishing is found in.");
 
         ImGui.SetNextItemWidth(-1);
         if (ImGui.BeginCombo("##sort", SortNames[Sort]))
@@ -647,11 +709,15 @@ public sealed class MainWindow : Window
         var firstSeen = new Dictionary<uint, int>();
         for (var i = 0; i < lines.Count; i++) firstSeen.TryAdd(lines[i].ItemId, i);
 
-        var byCharacter = Sort == SortCharacter;
+        var byCharacter = Cfg.CharacterPriority;
+        var sort = Sort;
 
         rememberedOrder.AddRange(Enumerable.Range(0, lines.Count)
                                            .OrderBy(i => firstSeen[lines[i].ItemId])
                                            .ThenBy(i => byCharacter ? Rank(remembered[i].Who) : 0)
+                                           .ThenBy(i => sort == SortQuantityHigh ? -remembered[i].Count
+                                                      : sort == SortQuantityLow ? remembered[i].Count
+                                                      : 0)
                                            .ThenBy(i => i));
 
         return remembered;
@@ -758,7 +824,12 @@ public sealed class MainWindow : Window
             //
             // Drawn the way search results and saved lists are: a furnishing named once,
             // a row under it for each remembered place, every second furnishing shaded.
-            if (found.Count == lines.Count && ImGui.BeginTable("##rememberedtable", 5, flags, outer))
+            // A table of its own for each shape, so one with four columns never inherits
+            // the widths of one with five.
+            var showWho = ShowWho;
+
+            if (found.Count == lines.Count &&
+                ImGui.BeginTable(showWho ? "##rememberedtable" : "##rememberedtable4", showWho ? 5 : 4, flags, outer))
             {
                 if (boxed) ImGui.TableSetupScrollFreeze(0, 1);
 
@@ -766,8 +837,8 @@ public sealed class MainWindow : Window
                 ImGui.TableSetupColumn("Furnishing", ImGuiTableColumnFlags.WidthStretch, 5);
                 ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthStretch, 5);
                 ImGui.TableSetupColumn("Qty", ImGuiTableColumnFlags.WidthFixed, 44);
-                ImGui.TableSetupColumn("Character", ImGuiTableColumnFlags.WidthStretch, 4);
-                ImGui.TableHeadersRow();
+                if (showWho) ImGui.TableSetupColumn("Character", ImGuiTableColumnFlags.WidthStretch, 4);
+                ListHeaders();
 
                 var smallIcon = ImGui.GetTextLineHeight();
                 var band = ImGui.GetColorU32(Band);
@@ -813,6 +884,8 @@ public sealed class MainWindow : Window
 
                     ImGui.TableNextColumn();
                     if (location != null) ImGui.TextUnformatted($"{count:N0}");
+
+                    if (!showWho) continue;
 
                     ImGui.TableNextColumn();
                     if (who.Length > 0) ImGui.TextDisabled(who);
@@ -902,16 +975,20 @@ public sealed class MainWindow : Window
         // The chosen order first, then by character, so one character's places still sit
         // together under each furnishing.
         var sort = Sort;
+        var byCharacter = Cfg.CharacterPriority;
 
         foreach (var lines in savedWhere.Values)
             lines.Sort((a, b) =>
             {
+                if (byCharacter)
+                {
+                    var byRank = Rank(a.Who).CompareTo(Rank(b.Who));
+                    if (byRank != 0) return byRank;
+                }
+
                 var first = sort switch
                 {
                     SortStoredFirst => b.Stored.CompareTo(a.Stored),
-                    SortCharacter => Rank(a.Who) != Rank(b.Who)
-                        ? Rank(a.Who).CompareTo(Rank(b.Who))
-                        : b.Stored.CompareTo(a.Stored),
                     SortQuantityHigh => b.Count.CompareTo(a.Count),
                     SortQuantityLow => a.Count.CompareTo(b.Count),
                     _ => 0,
@@ -1040,7 +1117,9 @@ public sealed class MainWindow : Window
     {
         SavedItem? remove = null;
 
-        if (!ImGui.BeginTable($"##savedtable{list.Id}", 5,
+        var showWho = ShowWho;
+
+        if (!ImGui.BeginTable($"##savedtable{(showWho ? 5 : 4)}{list.Id}", showWho ? 5 : 4,
                               ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerV |
                               ImGuiTableFlags.PadOuterX))
             return null;
@@ -1052,8 +1131,8 @@ public sealed class MainWindow : Window
         ImGui.TableSetupColumn("Furnishing", ImGuiTableColumnFlags.WidthStretch, 5);
         ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthStretch, 5);
         ImGui.TableSetupColumn("Qty", ImGuiTableColumnFlags.WidthFixed, 44);
-        ImGui.TableSetupColumn("Character", ImGuiTableColumnFlags.WidthStretch, 4);
-        ImGui.TableHeadersRow();
+        if (showWho) ImGui.TableSetupColumn("Character", ImGuiTableColumnFlags.WidthStretch, 4);
+        ListHeaders();
 
         var shade = false;
         var filtered = 0;
@@ -1100,8 +1179,6 @@ public sealed class MainWindow : Window
                 if (lines == null || lines.Count == 0)
                 {
                     ImGui.TextDisabled("Not recorded anywhere right now.");
-                    ImGui.TableNextColumn();
-                    ImGui.TableNextColumn();
                     continue;
                 }
 
@@ -1111,6 +1188,8 @@ public sealed class MainWindow : Window
 
                 ImGui.TableNextColumn();
                 ImGui.TextUnformatted($"{n:N0}");
+
+                if (!showWho) continue;
 
                 ImGui.TableNextColumn();
                 if (who.Length > 0) ImGui.TextDisabled(who);
@@ -1717,7 +1796,7 @@ public sealed class MainWindow : Window
         var age = DateTime.UtcNow - takenUtc;
         var when = age.TotalMinutes < 1 ? "just now"
                  : age.TotalMinutes < 90 ? $"{(int)age.TotalMinutes} min ago"
-                 : age.TotalHours < 48 ? $"{(int)age.TotalHours} hours ago"
+                 : age.TotalHours < 48 ? $"{(int)age.TotalHours} {((int)age.TotalHours == 1 ? "hour" : "hours")} ago"
                  : $"{(int)age.TotalDays} days ago";
 
         if (Cfg.IsStale(takenUtc))
@@ -1819,7 +1898,11 @@ public sealed class MainWindow : Window
             // row's, which does not exist until Grouped has run.
             if (Sort is SortQuantityHigh or SortQuantityLow)
             {
-                var byName = made.Rows.OrderBy(r => r.Row.Piece.Name, StringComparer.OrdinalIgnoreCase);
+                var byCharacter = Cfg.CharacterPriority;
+
+                var byName = made.Rows
+                    .OrderBy(r => r.Row.Piece.Name, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(r => byCharacter ? Rank(r.Row.Owner) : 0);
 
                 made.Rows = (Sort == SortQuantityHigh
                         ? byName.ThenByDescending(r => r.Count)
@@ -1850,7 +1933,8 @@ public sealed class MainWindow : Window
 
     private void DrawTable(string id, Func<List<Hit>> build, bool showLocation)
     {
-        var cols = showLocation ? 5 : 4;
+        var showWho = showLocation && ShowWho;
+        var cols = showWho ? 5 : 4;
         var kept = RowsFor(id, build, showLocation);
         var shown = kept.Rows;
 
@@ -1904,7 +1988,7 @@ public sealed class MainWindow : Window
                                             ImGui.GetTextLineHeightWithSpacing() * 14));
         }
 
-        if (!ImGui.BeginTable(id, cols, flags, outer)) return;
+        if (!ImGui.BeginTable(showLocation && !showWho ? id + "4" : id, cols, flags, outer)) return;
 
         ImGui.TableSetupColumn("##keep", ImGuiTableColumnFlags.WidthFixed, 26);
         if (!showLocation) ImGui.TableSetupColumn("##icon", ImGuiTableColumnFlags.WidthFixed, IconSize + 6);
@@ -1915,7 +1999,7 @@ public sealed class MainWindow : Window
         if (showLocation)
         {
             ImGui.TableSetupColumn("Qty", ImGuiTableColumnFlags.WidthFixed, 44);
-            ImGui.TableSetupColumn("Character", ImGuiTableColumnFlags.WidthStretch, 4);
+            if (showWho) ImGui.TableSetupColumn("Character", ImGuiTableColumnFlags.WidthStretch, 4);
         }
 
         // The header row by hand, so its first cell can hold a tick box for the whole
@@ -1969,9 +2053,13 @@ public sealed class MainWindow : Window
         if (showLocation)
         {
             ImGui.TableNextColumn();
-            ImGui.TableHeader("Qty");
-            ImGui.TableNextColumn();
-            ImGui.TableHeader("Character");
+            QtyHeader();
+
+            if (showWho)
+            {
+                ImGui.TableNextColumn();
+                ImGui.TableHeader("Character");
+            }
         }
 
         var index = 0;
@@ -2089,8 +2177,11 @@ public sealed class MainWindow : Window
                 ImGui.TableNextColumn();
                 ImGui.TextUnformatted($"{count:N0}");
 
-                ImGui.TableNextColumn();
-                if (row.Owner.Length > 0) ImGui.TextDisabled(row.Owner);
+                if (showWho)
+                {
+                    ImGui.TableNextColumn();
+                    if (row.Owner.Length > 0) ImGui.TextDisabled(row.Owner);
+                }
             }
         }
 
@@ -2241,7 +2332,7 @@ public sealed class MainWindow : Window
 
     /// <summary>
     /// The characters, each with buttons to move it up or down. The order set here is the
-    /// order of the Furnishings tab and the sidebar, and what "Character Priority" sorts
+    /// order of the Furnishings tab and the sidebar, and what "Character priority" follows
     /// by. Until something is moved, it is the logged-in character first and then by name.
     /// </summary>
     private void DrawCharacterOrder()
@@ -2254,7 +2345,7 @@ public sealed class MainWindow : Window
             return;
         }
 
-        ImGui.TextDisabled("Sets the order characters are listed in, and what \"Character Priority\" sorts by.");
+        ImGui.TextDisabled("Sets the order characters are listed in, and what \"Character priority\" follows.");
 
         var from = -1;
         var to = -1;
