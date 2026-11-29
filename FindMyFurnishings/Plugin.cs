@@ -246,6 +246,13 @@ public sealed unsafe class Plugin : IDalamudPlugin
     /// </summary>
     private const double EmptyStoreroomSettle = 2.0;
 
+    /// <summary>
+    /// How long the first chat line of a visit is held back while the storeroom reads
+    /// empty. Longer than the settle above, because this one is only about what is said:
+    /// the record itself is saved straight away either way.
+    /// </summary>
+    private const double EmptyStoreroomAnnounceWait = 5.0;
+
 
     public Plugin()
     {
@@ -920,6 +927,19 @@ public sealed unsafe class Plugin : IDalamudPlugin
         // before the real count.
         var whole = snap.PlacedLoaded && snap.StoreroomLoaded;
         if (!manual && !whole && !settled) return false;
+
+        // A storeroom reports itself loaded a moment before its items arrive, so the
+        // first reading of a visit can truthfully say "0 stored" and be wrong two seconds
+        // later - and both lines were being printed. The first announcement of a visit
+        // now waits while the storeroom reads empty, long enough for it to fill. One that
+        // is still empty after that really is empty, and is said then.
+        if (!manual && announce && snap.StoreroomLoaded && stored == 0
+            && visitStartedAt != DateTime.MinValue
+            && (DateTime.UtcNow - visitStartedAt).TotalSeconds < EmptyStoreroomAnnounceWait)
+        {
+            recheck = true;
+            return false;
+        }
 
         // A typed command always answers; the automatic one can be silenced, and the
         // repeated reads taken while the window sits open never speak at all - announce is
