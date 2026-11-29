@@ -618,20 +618,21 @@ public sealed unsafe class HousingReader
             case EstateType.PersonalEstate:
                 // "Owned" is said outright. A guest estate is a private estate too, just
                 // not yours, and in a flat list the word is what tells the two apart.
+                //
+                // And where it is, because someone with a house on each of two characters
+                // has two lines that would otherwise read exactly the same.
                 snap.DisplayName = snap.Outdoors
-                    ? "Private Estate Yard (Owned)"
-                    : Tagged("Private Estate", "Owned", SizeOf(k.TerritoryTypeId));
+                    ? $"Private Estate Yard (Owned - {Address(k)})"
+                    : $"Private Estate (Owned - {Address(k)})";
                 if (!snap.SectionPinned) snap.Section = Section.PrivateEstate;
                 return;
 
             case EstateType.FreeCompanyEstate:
-                // No company name. The size and the address underneath say which house
-                // it is; the name of the company is nobody's business who sees the list.
-                // The game's own words. "Free Company" is not repeated on it: it sits
-                // under a Free Company heading wherever it is listed.
-                snap.DisplayName = snap.Outdoors
-                    ? "Estate Yard"
-                    : Tagged("Estate Hall", SizeOf(k.TerritoryTypeId));
+                // No company name. The address underneath says which house it is; the
+                // name of the company is nobody's business who sees the list. The game's
+                // own words. "Free Company" is not repeated on it: it sits under a Free
+                // Company heading wherever it is listed.
+                snap.DisplayName = snap.Outdoors ? "Estate Yard" : "Estate Hall";
                 if (!snap.SectionPinned) snap.Section = Section.FreeCompany;
                 return;
 
@@ -679,53 +680,6 @@ public sealed unsafe class HousingReader
         // is editable precisely because this line is a guess.
         snap.DisplayName = snap.Outdoors ? "Estate Yard" : "Estate Hall";
         if (!snap.SectionPinned) snap.Section = Section.PrivateEstate;
-    }
-
-    /// <summary>
-    /// "Private Estate (Owned, Small)" - a name with whatever is known about it in one
-    /// pair of brackets. Anything empty is left out, so a size that could not be told
-    /// gives "Private Estate (Owned)" rather than a stray comma.
-    /// </summary>
-    private static string Tagged(string kind, params string[] tags)
-    {
-        var known = Array.FindAll(tags, t => !string.IsNullOrWhiteSpace(t));
-        return known.Length == 0 ? kind : $"{kind} ({string.Join(", ", known)})";
-    }
-
-    /// <summary>
-    /// Small, Medium or Large, from the interior the house uses.
-    ///
-    /// Each district has one interior zone per size, and the game names them in a fixed
-    /// pattern - s1i1, s1i2, s1i3 for Mist's small, medium and large - so the size is the
-    /// last digit of the zone's own name. Read from the sheet rather than from a list of
-    /// zone numbers, so a new district needs nothing added here. Empty for anything that
-    /// does not fit the pattern, a yard included: outdoors the zone is the whole ward.
-    /// </summary>
-    private string SizeOf(ushort territoryTypeId)
-    {
-        try
-        {
-            // Asked for by number. This used to walk the whole sheet to find one row.
-            if (!data.GetExcelSheet<TerritoryType>().TryGetRow(territoryTypeId, out var row))
-                return string.Empty;
-
-            var name = row.Name.ExtractText();
-            if (name.Length < 2 || name[^2] != 'i') return string.Empty;
-
-            return name[^1] switch
-            {
-                '1' => "Small",
-                '2' => "Medium",
-                '3' => "Large",
-                _ => string.Empty,
-            };
-        }
-        catch (Exception ex)
-        {
-            log.Warning($"[FMF] Could not size territory {territoryTypeId}: {ex.Message}");
-        }
-
-        return string.Empty;
     }
 
     /// <summary>

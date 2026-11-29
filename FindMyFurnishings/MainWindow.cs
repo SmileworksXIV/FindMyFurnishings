@@ -1430,13 +1430,10 @@ public sealed class MainWindow : Window
     }
 
     /// <summary>
-    /// The heading over a character's company property - "Free Company (Character Name)".
-    /// Named for the character whose company it is, never for the company itself.
+    /// The heading over a character's company property. No name on it, the character's
+    /// or the company's: it sits under that character's own heading.
     /// </summary>
-    private static string CompanyHeading(string who) =>
-        string.IsNullOrWhiteSpace(who) || who == "Unknown"
-            ? "Free Company"
-            : $"Free Company ({CharacterName.Bare(who)})";
+    private static string CompanyHeading(string who) => "Free Company Estates";
 
     /// <summary>
     /// Whether a property is somebody else's that you merely have the run of.
@@ -1527,6 +1524,17 @@ public sealed class MainWindow : Window
         ImGui.Spacing();
     }
 
+    /// <summary>
+    /// What a container is called under its own character's heading: "Inventory" and
+    /// "Saddlebag", with no name on them. The heading above already says whose they are.
+    /// Search, the Remembered list and saved lists keep the full name, because there a
+    /// line stands alone.
+    /// </summary>
+    private static string ShortName(HoldingSnapshot h) =>
+        h.Id.StartsWith("bags.", StringComparison.Ordinal) ? "Inventory"
+        : h.Id.StartsWith("saddle.", StringComparison.Ordinal) ? "Saddlebag"
+        : h.DisplayName;
+
     private void DrawHolding(HoldingSnapshot h)
     {
         // A container has no placed-versus-stored to explain, so it just says how many -
@@ -1535,7 +1543,7 @@ public sealed class MainWindow : Window
         var held = h.Pieces.Count;
         var label = $"{held:N0} furnishing{(held == 1 ? "" : "s")}";
 
-        if (!ImGui.CollapsingHeader($"{h.DisplayName} ({label})###hold{h.Id}"))
+        if (!ImGui.CollapsingHeader($"{ShortName(h)} ({label})###hold{h.Id}"))
             return;
 
         ImGui.Indent();
@@ -1665,7 +1673,7 @@ public sealed class MainWindow : Window
         }
 
         ImGui.SameLine();
-        ImGui.TextUnformatted(h.DisplayName);
+        ImGui.TextUnformatted(ShortName(h));
     }
 
     /// <summary>
@@ -2090,7 +2098,7 @@ public sealed class MainWindow : Window
         ImGui.TextWrapped("Inventories: open your inventory, saddlebag or retainer.");
         ImGui.Spacing();
         ImGui.TextWrapped("A message in chat confirms each recording:");
-        ImGui.TextDisabled("    [FMF] Private Estate (Owned, Medium): 300 placed, 88 stored.");
+        ImGui.TextDisabled("    [FMF] Private Estate (Owned - Mist, Ward 1, Plot 1): 300 placed, 88 stored.");
         ImGui.TextDisabled("    [FMF] Retainer Name (retainer): 33 furnishings recorded.");
         ImGui.Spacing();
         ImGui.TextWrapped("Once everything is recorded, you can turn these messages off in Settings.");

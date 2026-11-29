@@ -65,6 +65,25 @@ public sealed class Demo
                    ?? throw new InvalidOperationException("The index could not be copied.");
         copy.MarkDemo();
 
+        // An address is as good as a name for finding someone, so each one is swapped for
+        // a made-up plot. A house and its yard share an address and get the same stand-in.
+        var plots = new Dictionary<string, string>();
+
+        foreach (var p in copy.Properties.Values.OrderBy(x => x.Key.Id, StringComparer.Ordinal))
+        {
+            var real = p.Address.Replace(" (yard)", string.Empty, StringComparison.Ordinal);
+            if (real.Length == 0) continue;
+
+            if (!plots.TryGetValue(real, out var fake))
+            {
+                fake = $"Mist, Ward {plots.Count + 1}, Plot {plots.Count + 1}";
+                plots[real] = fake;
+            }
+
+            p.Address = p.Address.Replace(real, fake, StringComparison.Ordinal);
+            p.DisplayName = p.DisplayName.Replace(real, fake, StringComparison.Ordinal);
+        }
+
         foreach (var p in copy.Properties.Values)
         {
             p.Owner = Character(p.Owner);
