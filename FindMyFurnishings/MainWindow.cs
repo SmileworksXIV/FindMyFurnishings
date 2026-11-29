@@ -1022,10 +1022,21 @@ public sealed class MainWindow : Window
         ImGui.TableHeadersRow();
 
         var shade = false;
+        var filtered = 0;
 
         foreach (var item in Ordered(list))
         {
             where.TryGetValue(item.ItemId, out var lines);
+
+            // Recorded, but every copy is somewhere the options on the left leave out -
+            // placed with "View stored items only" ticked, or in an unticked character or
+            // estate type. Left off the list, and counted underneath it instead.
+            if ((lines == null || lines.Count == 0) && savedBeforeFilters.GetValueOrDefault(item.ItemId) > 0)
+            {
+                filtered++;
+                continue;
+            }
+
             var rows = Math.Max(1, lines?.Count ?? 0);
 
             for (var r = 0; r < rows; r++)
@@ -1054,9 +1065,7 @@ public sealed class MainWindow : Window
 
                 if (lines == null || lines.Count == 0)
                 {
-                    ImGui.TextDisabled(savedBeforeFilters.GetValueOrDefault(item.ItemId) > 0
-                        ? "Hidden by the options above."
-                        : "Not recorded anywhere right now.");
+                    ImGui.TextDisabled("Not recorded anywhere right now.");
                     ImGui.TableNextColumn();
                     ImGui.TableNextColumn();
                     continue;
@@ -1077,6 +1086,11 @@ public sealed class MainWindow : Window
         }
 
         ImGui.EndTable();
+
+        if (filtered > 0)
+            WrappedDisabled($"{filtered:N0} more on this list {(filtered == 1 ? "is" : "are")} not shown " +
+                            "because of the options on the left.");
+
         return remove;
     }
 
@@ -2262,6 +2276,8 @@ public sealed class MainWindow : Window
         ImGui.TextWrapped("For screenshots. These replace names in this window only and are " +
                           "not saved. /fmf demo turns it off. Keep this panel out of the " +
                           "shot - it shows the real names.");
+        ImGui.TextDisabled("The character you are logged in as is \"Sample Character\". Retainers " +
+                           "are numbered by whose they are.");
         ImGui.Spacing();
 
         var changed = false;

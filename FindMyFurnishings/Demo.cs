@@ -20,12 +20,22 @@ public sealed class Demo
     private const string CharacterKey = "c:";
     private const string RetainerKey = "r:";
 
-    private static readonly string[] CharacterDefaults =
-        ["Meteor Survivor", "Sample Alt", "Another Alt", "Third Alt", "Fourth Alt"];
+    /// <summary>
+    /// The stand-in a character starts with: the one logged in is "Sample Character", the
+    /// next "Sample Alt", and any after that "Sample Alt 2", "Sample Alt 3".
+    /// </summary>
+    private static string CharacterDefault(int index) =>
+        index == 0 ? "Sample Character" : index == 1 ? "Sample Alt" : $"Sample Alt {index}";
 
-    private static readonly string[] RetainerDefaults =
-        ["Retainer One", "Retainer Two", "Retainer Three", "Retainer Four", "Retainer Five",
-         "Retainer Six", "Retainer Seven", "Retainer Eight", "Retainer Nine", "Retainer Ten"];
+    /// <summary>
+    /// The stand-in a retainer starts with, named for whose it is and numbered within
+    /// that character: "Character Retainer 1", "Alt Retainer 2", "Alt 2 Retainer 1".
+    /// </summary>
+    private static string RetainerDefault(int ownerIndex, int number)
+    {
+        var whose = ownerIndex <= 0 ? "Character" : ownerIndex == 1 ? "Alt" : $"Alt {ownerIndex}";
+        return $"{whose} Retainer {number}";
+    }
 
     /// <summary>The stand-in for each real name. Kept between rebuilds so an edit sticks.</summary>
     public Dictionary<string, string> Aliases { get; } = new();
@@ -128,10 +138,15 @@ public sealed class Demo
             .ThenBy(n => n, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        var retainers = real.Holdings.Values.Select(RetainerOf)
-            .Where(n => n.Length > 0)
-            .Distinct()
-            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+        // Each retainer once, with whose it is: grouped by character in the order above,
+        // then by name, so the numbering is the same every time.
+        var retainers = real.Holdings.Values
+            .Select(h => (Name: RetainerOf(h), Owner: characters.IndexOf(CharacterName.Bare(h.Owner))))
+            .Where(r => r.Name.Length > 0)
+            .GroupBy(r => r.Name)
+            .Select(g => g.First())
+            .OrderBy(r => r.Owner < 0 ? int.MaxValue : r.Owner)
+            .ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
         var names = new List<(string, string)>();
@@ -139,15 +154,20 @@ public sealed class Demo
         for (var i = 0; i < characters.Count; i++)
         {
             var key = CharacterKey + characters[i];
-            Aliases.TryAdd(key, i < CharacterDefaults.Length ? CharacterDefaults[i] : $"Alt {i + 1}");
+            Aliases.TryAdd(key, CharacterDefault(i));
             names.Add((key, characters[i]));
         }
 
-        for (var i = 0; i < retainers.Count; i++)
+        var numbered = new Dictionary<int, int>();
+
+        foreach (var (name, owner) in retainers)
         {
-            var key = RetainerKey + retainers[i];
-            Aliases.TryAdd(key, i < RetainerDefaults.Length ? RetainerDefaults[i] : $"Retainer {i + 1}");
-            names.Add((key, $"{retainers[i]} (retainer)"));
+            var number = numbered.GetValueOrDefault(owner) + 1;
+            numbered[owner] = number;
+
+            var key = RetainerKey + name;
+            Aliases.TryAdd(key, RetainerDefault(owner, number));
+            names.Add((key, $"{name} (retainer)"));
         }
 
         Names = names;
