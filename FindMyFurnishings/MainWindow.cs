@@ -2182,15 +2182,11 @@ public sealed class MainWindow : Window
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Six of the same lamp in one room show as one row with 6 in the Qty column.");
 
-        ImGui.TextDisabled("Furnishings are always listed A to Z. \"Sort by\" on the Search and " +
-                           "Saved Lists tabs orders the places one furnishing is in.");
-
         ImGui.Spacing();
         ImGui.Separator();
         ImGui.TextColored(Heading, "Text colors");
         ImGui.Spacing();
-        ImGui.TextDisabled("Colors apply to where a furnishing is, not to its name. Anything in a " +
-                           "storeroom takes the Storeroom color, whichever estate it is in.");
+        ImGui.TextDisabled("Colors apply to where a furnishing is located.");
         ImGui.Spacing();
 
         ColorBox("Storeroom", Cfg.ColorStoreroom);
