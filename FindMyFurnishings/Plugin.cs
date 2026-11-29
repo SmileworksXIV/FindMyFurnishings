@@ -918,9 +918,26 @@ public sealed unsafe class Plugin : IDalamudPlugin
         // repeated reads taken while the window sits open never speak at all - announce is
         // only true for the first successful read after the window opened.
         if (manual || ((announce || completed) && Config.AnnounceCaptures))
-            Say(snap.Key.Id, snap.Label, Describe(snap), manual);
+            Say(snap.Key.Id, ChatName(snap), Describe(snap), manual);
 
         return true;
+    }
+
+    /// <summary>
+    /// What a property is called in the chat confirmation. An owned estate gets its
+    /// address there - "Private Estate (Owned - Mist, Ward 1, Plot 1)" - because a line in
+    /// chat stands alone. In the window it sits under its character and needs none.
+    /// </summary>
+    private static string ChatName(PropertySnapshot snap)
+    {
+        if (snap.Estate != EstateType.PersonalEstate || !string.IsNullOrWhiteSpace(snap.CustomName))
+            return snap.Label;
+
+        var address = snap.Address.Replace(" (yard)", string.Empty, StringComparison.Ordinal);
+
+        return address.Length == 0
+            ? snap.Label
+            : snap.Label.Replace("(Owned)", $"(Owned - {address})", StringComparison.Ordinal);
     }
 
     /// <summary>

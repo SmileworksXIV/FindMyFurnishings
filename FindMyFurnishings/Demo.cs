@@ -137,6 +137,7 @@ public sealed class Demo
             .ToDictionary(g => g.Key, g => g.First().Value);
 
         copy.SearchExcluded = copy.SearchExcluded.Select(Character).Distinct().ToList();
+        copy.CharacterOrder = copy.CharacterOrder.Select(Character).Distinct().ToList();
 
         Me = Character(me);
         Config = copy;

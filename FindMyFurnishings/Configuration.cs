@@ -73,6 +73,13 @@ public class Configuration : IPluginConfiguration
     public bool StackIdentical { get; set; } = true;
 
     /// <summary>
+    /// Characters in the order the player put them in, as "Name (World)". It decides the
+    /// order of the Furnishings tab and the sidebar, and is what "Character Priority"
+    /// sorts by. A character not on it comes after those that are.
+    /// </summary>
+    public List<string> CharacterOrder { get; set; } = new();
+
+    /// <summary>
     /// The old remembered list, by item id. Ticking one copy of an item ticked every copy
     /// everywhere, because the id was all that was kept. Read once at load, turned into
     /// lines by <see cref="MigrateWatched"/>, and left empty from then on.

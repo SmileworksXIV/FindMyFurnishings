@@ -305,13 +305,36 @@ public sealed class MainWindow : Window
     private const int SortStoredFirst = 0;
     private const int SortQuantityHigh = 1;
     private const int SortQuantityLow = 2;
+    private const int SortCharacter = 3;
 
     private static readonly string[] SortNames =
     [
         "Stored Items First",
         "Quantity (High -> Low)",
         "Quantity (Low -> High)",
+        "Character Priority",
     ];
+
+    /// <summary>
+    /// Where a character comes in the order set in Settings. Anyone not on that list
+    /// comes after everyone who is.
+    /// </summary>
+    private int Rank(string owner)
+    {
+        var at = Cfg.CharacterOrder.IndexOf(Who(owner));
+        return at < 0 ? int.MaxValue : at;
+    }
+
+    /// <summary>
+    /// Where a line is, written for a list that also has a Character column. Bags and the
+    /// saddlebag are just "Inventory (Bag 1)" - the column says whose - and everything
+    /// else is the place and then the spot in it.
+    /// </summary>
+    private static string PlaceText(string label, PlaceKind kind, Spot where, string detail)
+    {
+        var spot = SpotNames.Label(where) + (string.IsNullOrEmpty(detail) ? string.Empty : $" ({detail})");
+        return kind == PlaceKind.Carried ? spot : $"{label} - {spot}";
+    }
 
     /// <summary>
     /// How the places one furnishing is found in are ordered. Furnishings themselves are
@@ -355,7 +378,7 @@ public sealed class MainWindow : Window
         var hidden = 0;
 
         void Consider(string source, string label, DateTime taken, bool partial, Piece piece,
-                      bool inScope, PlaceKind kind)
+                      bool inScope, PlaceKind kind, string owner)
         {
             if (!piece.Name.Contains(needle, StringComparison.OrdinalIgnoreCase)) return;
 
@@ -371,7 +394,7 @@ public sealed class MainWindow : Window
                 return;
             }
 
-            hits.Add(new Hit(source, label, taken, partial, piece, kind));
+            hits.Add(new Hit(source, label, taken, partial, piece, kind, owner));
         }
 
         var companyEstates = SearchableCompanyEstates();
@@ -382,7 +405,7 @@ public sealed class MainWindow : Window
 
             var source = "p:" + p.Key.Id;
             foreach (var piece in p.Pieces)
-                Consider(source, p.Label, p.TakenUtc, p.Partial, piece, inScope, KindOf(p));
+                Consider(source, p.Label, p.TakenUtc, p.Partial, piece, inScope, KindOf(p), p.Owner);
         }
 
         foreach (var h in Cfg.Holdings.Values)
@@ -391,7 +414,7 @@ public sealed class MainWindow : Window
 
             var source = "h:" + h.Id;
             foreach (var piece in h.Pieces)
-                Consider(source, h.DisplayName, h.TakenUtc, h.Partial, piece, inScope, KindOf(h));
+                Consider(source, h.DisplayName, h.TakenUtc, h.Partial, piece, inScope, KindOf(h), h.Owner);
         }
 
         hiddenByFilter = hidden;
@@ -400,10 +423,12 @@ public sealed class MainWindow : Window
         // Always by name. Within one furnishing, storerooms first when that is the
         // chosen order. The two quantity orders are applied when the table is drawn
         // instead, because a row's count only exists once identical pieces are stacked.
-        var storedFirst = Sort == SortStoredFirst;
+        var byCharacter = Sort == SortCharacter;
+        var storedFirst = Sort == SortStoredFirst || byCharacter;
 
         return hits
             .OrderBy(h => h.Piece.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(h => byCharacter ? Rank(h.Owner) : 0)
             .ThenByDescending(h => storedFirst && IsStored(h.Piece.Where))
             .ThenBy(h => h.Location, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -418,6 +443,8 @@ public sealed class MainWindow : Window
     /// </summary>
     private void DrawViewOptions()
     {
+        ImGui.TextUnformatted("View");
+
         var storedOnly = Cfg.SearchStoredOnly;
         if (ImGui.Checkbox("View stored items only", ref storedOnly))
         {
@@ -432,7 +459,8 @@ public sealed class MainWindow : Window
         ImGui.TextUnformatted("Sort by");
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Furnishings are always listed A to Z. This orders the places " +
-                             "one furnishing is found in.");
+                             "one furnishing is found in. Character Priority uses the order " +
+                             "set in Settings.");
 
         ImGui.SetNextItemWidth(-1);
         if (ImGui.BeginCombo("##sort", SortNames[Sort]))
@@ -484,22 +512,28 @@ public sealed class MainWindow : Window
 
         var people = SearchCharacters();
 
-        if (people.Count > 0) ImGui.TextUnformatted("Character");
-
         // One tick box to a line, here and for anything added to this sidebar later. There
         // is room down the side, and a box that shares a line is easy to miss.
-        foreach (var who in people)
+        //
+        // Each group folds away. With several alts the list of characters is the long
+        // part, and someone who never changes it should not have to look at it.
+        if (people.Count > 0 && ImGui.TreeNodeEx("Character###searchwhoGroup", ImGuiTreeNodeFlags.DefaultOpen))
         {
-            var on = !Cfg.SearchExcluded.Contains(who);
-            if (!ImGui.Checkbox($"{who}###searchwho{who}", ref on)) continue;
+            foreach (var who in people)
+            {
+                var on = !Cfg.SearchExcluded.Contains(who);
+                if (!ImGui.Checkbox($"{who}###searchwho{who}", ref on)) continue;
 
-            if (on) Cfg.SearchExcluded.Remove(who);
-            else Cfg.SearchExcluded.Add(who);
+                if (on) Cfg.SearchExcluded.Remove(who);
+                else Cfg.SearchExcluded.Add(who);
 
-            Cfg.Save(Plugin.PluginInterface);
+                Cfg.Save(Plugin.PluginInterface);
+            }
+
+            ImGui.TreePop();
         }
 
-        ImGui.TextUnformatted("Estate Type");
+        if (!ImGui.TreeNodeEx("Estate Type###searchEstateGroup", ImGuiTreeNodeFlags.DefaultOpen)) return;
 
         var owned = Cfg.SearchOwnedEstates;
         if (ImGui.Checkbox("Owned Estates", ref owned))
@@ -527,6 +561,8 @@ public sealed class MainWindow : Window
         }
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Estates you can edit but do not own.");
+
+        ImGui.TreePop();
     }
 
     /// <summary>
@@ -602,17 +638,20 @@ public sealed class MainWindow : Window
         if (lines.Count == 0) return remembered;
 
         foreach (var p in Cfg.Properties.Values)
-            Tally("p:" + p.Key.Id, p.Label, WhoseLine(p.Owner, p.Label), KindOf(p), p.Pieces);
+            Tally("p:" + p.Key.Id, p.Label, p.Owner, KindOf(p), p.Pieces);
 
         foreach (var h in Cfg.Holdings.Values)
-            Tally("h:" + h.Id, h.DisplayName, WhoseLine(h.Owner, h.DisplayName), KindOf(h), h.Pieces);
+            Tally("h:" + h.Id, h.DisplayName, h.Owner, KindOf(h), h.Pieces);
 
         // Lines for the same item sit together, items in the order they were first ticked.
         var firstSeen = new Dictionary<uint, int>();
         for (var i = 0; i < lines.Count; i++) firstSeen.TryAdd(lines[i].ItemId, i);
 
+        var byCharacter = Sort == SortCharacter;
+
         rememberedOrder.AddRange(Enumerable.Range(0, lines.Count)
                                            .OrderBy(i => firstSeen[lines[i].ItemId])
+                                           .ThenBy(i => byCharacter ? Rank(remembered[i].Who) : 0)
                                            .ThenBy(i => i));
 
         return remembered;
@@ -762,15 +801,15 @@ public sealed class MainWindow : Window
                     }
 
                     var (location, who, kind, count) = found[i];
-                    var spot = SpotNames.Label(w.Where) +
-                               (string.IsNullOrEmpty(w.Detail) ? string.Empty : $" ({w.Detail})");
-
                     ImGui.TableNextColumn();
 
                     // Null when it has moved, been taken out, or the place was removed
                     // since it was ticked.
-                    if (location == null) ImGui.TextDisabled($"{spot} - no longer recorded there.");
-                    else Colored(Tint(IsStored(w.Where), kind), $"{location} - {spot}");
+                    if (location == null)
+                        ImGui.TextDisabled($"{PlaceText(string.Empty, PlaceKind.Carried, w.Where, w.Detail)} " +
+                                           "- no longer recorded there.");
+                    else
+                        Colored(Tint(IsStored(w.Where), kind), PlaceText(location, kind, w.Where, w.Detail));
 
                     ImGui.TableNextColumn();
                     if (location != null) ImGui.TextUnformatted($"{count:N0}");
@@ -845,8 +884,7 @@ public sealed class MainWindow : Window
                 if (storedOnly && SpotNames.IsPlaced(piece.Where)) continue;
 
                 var stored = IsStored(piece.Where);
-                var text = $"{label} - {SpotNames.Label(piece.Where)}" +
-                           (string.IsNullOrEmpty(piece.Detail) ? string.Empty : $" ({piece.Detail})");
+                var text = PlaceText(label, kind, piece.Where, piece.Detail);
                 var n = Math.Max(1, piece.Quantity);
 
                 var at = into.FindIndex(l => l.Text == text && l.Who == who && l.Stored == stored);
@@ -856,10 +894,10 @@ public sealed class MainWindow : Window
         }
 
         foreach (var p in Cfg.Properties.Values)
-            Add(p.Label, WhoseLine(p.Owner, p.Label), KindOf(p), Searchable(p, companyEstates), p.Pieces);
+            Add(p.Label, p.Owner, KindOf(p), Searchable(p, companyEstates), p.Pieces);
 
         foreach (var h in Cfg.Holdings.Values)
-            Add(h.DisplayName, WhoseLine(h.Owner, h.DisplayName), KindOf(h), Searchable(h), h.Pieces);
+            Add(h.DisplayName, h.Owner, KindOf(h), Searchable(h), h.Pieces);
 
         // The chosen order first, then by character, so one character's places still sit
         // together under each furnishing.
@@ -871,6 +909,9 @@ public sealed class MainWindow : Window
                 var first = sort switch
                 {
                     SortStoredFirst => b.Stored.CompareTo(a.Stored),
+                    SortCharacter => Rank(a.Who) != Rank(b.Who)
+                        ? Rank(a.Who).CompareTo(Rank(b.Who))
+                        : b.Stored.CompareTo(a.Stored),
                     SortQuantityHigh => b.Count.CompareTo(a.Count),
                     SortQuantityLow => a.Count.CompareTo(b.Count),
                     _ => 0,
@@ -883,20 +924,6 @@ public sealed class MainWindow : Window
             });
 
         return savedWhere;
-    }
-
-    /// <summary>
-    /// The character a line belongs to, or nothing when the place is already named for
-    /// them - "Character Name's inventory (World)" does not need telling twice.
-    /// </summary>
-    private static string WhoseLine(string owner, string label)
-    {
-        if (string.IsNullOrWhiteSpace(owner)) return string.Empty;
-
-        var bare = CharacterName.Bare(owner);
-        return bare.Length > 0 && label.Contains(bare, StringComparison.OrdinalIgnoreCase)
-            ? string.Empty
-            : owner;
     }
 
     private bool renameUnsaved;
@@ -1356,7 +1383,10 @@ public sealed class MainWindow : Window
             .Concat(holds.Select(h => Who(h.Owner)))
             .Concat(Cfg.CompanyOf.Keys)
             .Distinct()
-            .OrderByDescending(n => n == me)
+            // The order set in Settings first. Anyone not on it follows: the character
+            // logged in, then the rest by name.
+            .OrderBy(Rank)
+            .ThenByDescending(n => n == me)
             .ThenBy(n => n, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
 
@@ -1433,7 +1463,7 @@ public sealed class MainWindow : Window
     /// The heading over a character's company property. No name on it, the character's
     /// or the company's: it sits under that character's own heading.
     /// </summary>
-    private static string CompanyHeading(string who) => "Free Company Estates";
+    private static string CompanyHeading(string who) => "Free Company Estate";
 
     /// <summary>
     /// Whether a property is somebody else's that you merely have the run of.
@@ -1749,6 +1779,9 @@ public sealed class MainWindow : Window
     {
         public List<(Hit Row, int Count)> Rows = new();
         public Dictionary<uint, (int Total, int Rows)>? Totals;
+
+        /// <summary>Search results only: each row's place, written out once.</summary>
+        public List<string>? Places;
     }
 
     private readonly Dictionary<string, TableRows> tables = new();
@@ -1798,6 +1831,10 @@ public sealed class MainWindow : Window
             // How many of each furnishing the whole list holds, and over how many rows.
             // There the same item turns up in several places, and the sum across them is
             // the number someone is usually after.
+            made.Places = made.Rows
+                .Select(r => PlaceText(r.Row.Location, r.Row.Kind, r.Row.Piece.Where, r.Row.Piece.Detail))
+                .ToList();
+
             made.Totals = new Dictionary<uint, (int, int)>();
 
             foreach (var (row, count) in made.Rows)
@@ -1872,12 +1909,13 @@ public sealed class MainWindow : Window
         ImGui.TableSetupColumn("##keep", ImGuiTableColumnFlags.WidthFixed, 26);
         if (!showLocation) ImGui.TableSetupColumn("##icon", ImGuiTableColumnFlags.WidthFixed, IconSize + 6);
         ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch, showLocation ? 5 : 3);
-        ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthStretch, 2);
+        ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthStretch, showLocation ? 5 : 2);
 
+        // Search results carry the same columns as a saved list, in the same order.
         if (showLocation)
         {
-            ImGui.TableSetupColumn("Property", ImGuiTableColumnFlags.WidthStretch, 4);
             ImGui.TableSetupColumn("Qty", ImGuiTableColumnFlags.WidthFixed, 44);
+            ImGui.TableSetupColumn("Character", ImGuiTableColumnFlags.WidthStretch, 4);
         }
 
         // The header row by hand, so its first cell can hold a tick box for the whole
@@ -1931,9 +1969,9 @@ public sealed class MainWindow : Window
         if (showLocation)
         {
             ImGui.TableNextColumn();
-            ImGui.TableHeader("Property");
-            ImGui.TableNextColumn();
             ImGui.TableHeader("Qty");
+            ImGui.TableNextColumn();
+            ImGui.TableHeader("Character");
         }
 
         var index = 0;
@@ -1945,10 +1983,12 @@ public sealed class MainWindow : Window
         var shade = false;
         var any = false;
         uint lastItem = 0;
+        var rowAt = -1;
 
         foreach (var (row, count) in shown)
         {
             var p = row.Piece;
+            rowAt++;
 
             // Rows are in name order, so a furnishing's places sit together. The name is
             // written on the first of them only.
@@ -2024,16 +2064,16 @@ public sealed class MainWindow : Window
             }
 
             ImGui.TableNextColumn();
-            var where = string.IsNullOrEmpty(p.Detail)
-                ? SpotNames.Label(p.Where)
-                : $"{SpotNames.Label(p.Where)} - {p.Detail}";
+            var where = kept.Places != null && rowAt < kept.Places.Count
+                ? kept.Places[rowAt]
+                : string.IsNullOrEmpty(p.Detail)
+                    ? SpotNames.Label(p.Where)
+                    : $"{SpotNames.Label(p.Where)} - {p.Detail}";
 
             Colored(tint, where);
 
             if (showLocation)
             {
-                ImGui.TableNextColumn();
-                Colored(tint, row.Location);
                 if (row.Partial || Cfg.IsStale(row.TakenUtc))
                 {
                     ImGui.SameLine();
@@ -2048,6 +2088,9 @@ public sealed class MainWindow : Window
 
                 ImGui.TableNextColumn();
                 ImGui.TextUnformatted($"{count:N0}");
+
+                ImGui.TableNextColumn();
+                if (row.Owner.Length > 0) ImGui.TextDisabled(row.Owner);
             }
         }
 
@@ -2169,6 +2212,12 @@ public sealed class MainWindow : Window
 
         ImGui.Spacing();
         ImGui.Separator();
+        ImGui.TextColored(Heading, "Character order");
+        ImGui.Spacing();
+        DrawCharacterOrder();
+
+        ImGui.Spacing();
+        ImGui.Separator();
         ImGui.TextColored(Heading, "Text colors");
         ImGui.Spacing();
         ImGui.TextDisabled("Colors apply to where a furnishing is located.");
@@ -2188,6 +2237,61 @@ public sealed class MainWindow : Window
         }
 
         if (plugin.Demo.On) DrawDemoNames();
+    }
+
+    /// <summary>
+    /// The characters, each with buttons to move it up or down. The order set here is the
+    /// order of the Furnishings tab and the sidebar, and what "Character Priority" sorts
+    /// by. Until something is moved, it is the logged-in character first and then by name.
+    /// </summary>
+    private void DrawCharacterOrder()
+    {
+        var people = SearchCharacters();
+
+        if (people.Count < 2)
+        {
+            ImGui.TextDisabled("Shows here once more than one character has been recorded.");
+            return;
+        }
+
+        ImGui.TextDisabled("Sets the order characters are listed in, and what \"Character Priority\" sorts by.");
+
+        var from = -1;
+        var to = -1;
+
+        for (var i = 0; i < people.Count; i++)
+        {
+            ImGui.BeginDisabled(i == 0);
+            if (ImGui.SmallButton($"Up###orderup{i}")) { from = i; to = i - 1; }
+            ImGui.EndDisabled();
+
+            ImGui.SameLine();
+            ImGui.BeginDisabled(i == people.Count - 1);
+            if (ImGui.SmallButton($"Down###orderdown{i}")) { from = i; to = i + 1; }
+            ImGui.EndDisabled();
+
+            ImGui.SameLine();
+            ImGui.TextUnformatted($"{i + 1}. {people[i]}");
+        }
+
+        if (from >= 0)
+        {
+            // The whole list is written down at the first move, so the order on screen
+            // becomes the order kept and nobody is left unranked.
+            var order = people.ToList();
+            (order[from], order[to]) = (order[to], order[from]);
+
+            Cfg.CharacterOrder = order;
+            Cfg.Save(Plugin.PluginInterface);
+        }
+
+        if (Cfg.CharacterOrder.Count == 0) return;
+
+        if (ImGui.SmallButton("Reset order"))
+        {
+            Cfg.CharacterOrder = new List<string>();
+            Cfg.Save(Plugin.PluginInterface);
+        }
     }
 
     private const int PaletteColumns = 8;

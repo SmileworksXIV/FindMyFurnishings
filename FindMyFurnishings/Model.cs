@@ -331,7 +331,7 @@ public static class RoomLimits
 /// remembered line is tied to.
 /// </param>
 public sealed record Hit(string Source, string Location, DateTime TakenUtc, bool Partial, Piece Piece,
-                         PlaceKind Kind = PlaceKind.Carried);
+                         PlaceKind Kind = PlaceKind.Carried, string Owner = "");
 
 /// <summary>What sort of place a row is in, which decides the colour it is written in.</summary>
 public enum PlaceKind

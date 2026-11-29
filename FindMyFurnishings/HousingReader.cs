@@ -618,12 +618,7 @@ public sealed unsafe class HousingReader
             case EstateType.PersonalEstate:
                 // "Owned" is said outright. A guest estate is a private estate too, just
                 // not yours, and in a flat list the word is what tells the two apart.
-                //
-                // And where it is, because someone with a house on each of two characters
-                // has two lines that would otherwise read exactly the same.
-                snap.DisplayName = snap.Outdoors
-                    ? $"Private Estate Yard (Owned - {Address(k)})"
-                    : $"Private Estate (Owned - {Address(k)})";
+                snap.DisplayName = snap.Outdoors ? "Private Estate Yard (Owned)" : "Private Estate (Owned)";
                 if (!snap.SectionPinned) snap.Section = Section.PrivateEstate;
                 return;
 
