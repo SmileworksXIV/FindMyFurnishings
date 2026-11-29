@@ -486,23 +486,18 @@ public sealed class MainWindow : Window
 
         if (people.Count > 0) ImGui.TextUnformatted("Character");
 
+        // One tick box to a line, here and for anything added to this sidebar later. There
+        // is room down the side, and a box that shares a line is easy to miss.
         foreach (var who in people)
         {
-            Flow(who);
-
             var on = !Cfg.SearchExcluded.Contains(who);
-            if (ImGui.Checkbox($"{who}###searchwho{who}", ref on))
-            {
-                if (on) Cfg.SearchExcluded.Remove(who);
-                else Cfg.SearchExcluded.Add(who);
+            if (!ImGui.Checkbox($"{who}###searchwho{who}", ref on)) continue;
 
-                Cfg.Save(Plugin.PluginInterface);
-            }
+            if (on) Cfg.SearchExcluded.Remove(who);
+            else Cfg.SearchExcluded.Add(who);
 
-            ImGui.SameLine();
+            Cfg.Save(Plugin.PluginInterface);
         }
-
-        if (people.Count > 0) ImGui.NewLine();
 
         ImGui.TextUnformatted("Estate Type");
 
@@ -515,8 +510,14 @@ public sealed class MainWindow : Window
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Private estates, apartments and Private Chambers.");
 
-        ImGui.SameLine();
-        Flow("Guest Estates");
+        var company = Cfg.SearchCompanyEstates;
+        if (ImGui.Checkbox("Free Company Estates", ref company))
+        {
+            Cfg.SearchCompanyEstates = company;
+            Cfg.Save(Plugin.PluginInterface);
+        }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("The Estate Hall and its yard. Private Chambers count as Owned Estates.");
 
         var guest = Cfg.SearchGuestEstates;
         if (ImGui.Checkbox("Guest Estates", ref guest))
@@ -526,18 +527,6 @@ public sealed class MainWindow : Window
         }
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Estates you can edit but do not own.");
-
-        ImGui.SameLine();
-        Flow("Free Company Estate");
-
-        var company = Cfg.SearchCompanyEstates;
-        if (ImGui.Checkbox("Free Company Estate", ref company))
-        {
-            Cfg.SearchCompanyEstates = company;
-            Cfg.Save(Plugin.PluginInterface);
-        }
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("The Estate Hall and its yard. Private Chambers count as Owned Estates.");
     }
 
     /// <summary>
@@ -2143,7 +2132,7 @@ public sealed class MainWindow : Window
         ColorBox("Inventory", Cfg.ColorInventory);
         ColorBox("Retainers", Cfg.ColorRetainers);
         ColorBox("Owned Estates (Placed)", Cfg.ColorOwned);
-        ColorBox("Free Company Estate (Placed)", Cfg.ColorCompany);
+        ColorBox("Free Company Estates (Placed)", Cfg.ColorCompany);
         ColorBox("Guest Estates (Placed)", Cfg.ColorGuest);
 
         if (ImGui.Button("Reset colors"))
