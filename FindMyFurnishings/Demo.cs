@@ -71,17 +71,17 @@ public sealed class Demo
 
         foreach (var p in copy.Properties.Values.OrderBy(x => x.Key.Id, StringComparer.Ordinal))
         {
-            var real = p.Address.Replace(" (yard)", string.Empty, StringComparison.Ordinal);
-            if (real.Length == 0) continue;
+            var address = p.Address.Replace(" (yard)", string.Empty, StringComparison.Ordinal);
+            if (address.Length == 0) continue;
 
-            if (!plots.TryGetValue(real, out var fake))
+            if (!plots.TryGetValue(address, out var fake))
             {
                 fake = $"Mist, Ward {plots.Count + 1}, Plot {plots.Count + 1}";
-                plots[real] = fake;
+                plots[address] = fake;
             }
 
-            p.Address = p.Address.Replace(real, fake, StringComparison.Ordinal);
-            p.DisplayName = p.DisplayName.Replace(real, fake, StringComparison.Ordinal);
+            p.Address = p.Address.Replace(address, fake, StringComparison.Ordinal);
+            p.DisplayName = p.DisplayName.Replace(address, fake, StringComparison.Ordinal);
         }
 
         foreach (var p in copy.Properties.Values)
