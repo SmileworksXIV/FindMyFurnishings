@@ -276,7 +276,7 @@ public sealed class MainWindow : Window
             else
                 WrappedDisabled(Cfg.SearchStoredOnly
                     ? "Nothing stored matching that, and nothing placed either."
-                    : "Nothing matching, in anywhere visited so far.");
+                    : "No matches in anything recorded so far.");
 
             return;
         }
@@ -887,7 +887,7 @@ public sealed class MainWindow : Window
 
     /// <summary>
     /// The character a line belongs to, or nothing when the place is already named for
-    /// them - "Sarna Umbra's inventory (Cactuar)" does not need telling twice.
+    /// them - "Character Name's inventory (World)" does not need telling twice.
     /// </summary>
     private static string WhoseLine(string owner, string label)
     {
@@ -927,8 +927,26 @@ public sealed class MainWindow : Window
     }
 
     /// <summary>The furnishings of a saved list, by name. Always by name.</summary>
-    private static List<SavedItem> Ordered(SavedList list) =>
-        list.Items.OrderBy(i => i.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    ///
+    /// Sorted once and kept until the index is next saved. An open list used to be sorted
+    /// again on every frame it was on screen.
+    private List<SavedItem> Ordered(SavedList list)
+    {
+        if (orderedRevision != Configuration.Revision)
+        {
+            ordered.Clear();
+            orderedRevision = Configuration.Revision;
+        }
+
+        if (ordered.TryGetValue(list.Id, out var kept) && kept.Count == list.Items.Count) return kept;
+
+        var made = list.Items.OrderBy(i => i.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        ordered[list.Id] = made;
+        return made;
+    }
+
+    private readonly Dictionary<string, List<SavedItem>> ordered = new();
+    private int orderedRevision = -1;
 
     private static readonly Vector4 Band = new(1f, 1f, 1f, 0.045f);
     private static readonly Vector4 Hover = new(1f, 1f, 1f, 0.13f);
@@ -1207,8 +1225,8 @@ public sealed class MainWindow : Window
     {
         if (Cfg.Properties.Count == 0 && Cfg.Holdings.Count == 0)
         {
-            ImGui.TextWrapped("Nothing indexed yet. Enter a house, apartment or Free Company " +
-                              "chamber you have editing rights to and it will be recorded.");
+            ImGui.TextWrapped("Nothing recorded yet. The Support tab says how to record an " +
+                              "estate, your bags and your retainers.");
             return;
         }
 
@@ -1412,7 +1430,7 @@ public sealed class MainWindow : Window
     }
 
     /// <summary>
-    /// The heading over a character's company property - "Free Company (Sarna Umbra)".
+    /// The heading over a character's company property - "Free Company (Character Name)".
     /// Named for the character whose company it is, never for the company itself.
     /// </summary>
     private static string CompanyHeading(string who) =>
@@ -1589,12 +1607,28 @@ public sealed class MainWindow : Window
 
         ImGui.Spacing();
         ImGui.Separator();
-        if (ImGui.Button("Forget everything"))
+
+        // Two presses. One click here used to wipe the whole index, and the only way back
+        // is a visit to every estate and a bell for every retainer.
+        if (!confirmForgetAll)
         {
-            Cfg.ForgetEverything();
-            Cfg.Save(Plugin.PluginInterface);
+            if (ImGui.Button("Forget everything")) confirmForgetAll = true;
+            ImGui.TextDisabled("Clears every property, bag and retainer above.");
         }
-        ImGui.TextDisabled("Clears every property, bag and retainer above.");
+        else
+        {
+            ImGui.TextColored(Warn, "Clear every property, bag and retainer? This cannot be undone.");
+
+            if (ImGui.Button("Yes, forget everything"))
+            {
+                Cfg.ForgetEverything();
+                Cfg.Save(Plugin.PluginInterface);
+                confirmForgetAll = false;
+            }
+
+            ImGui.SameLine();
+            if (ImGui.Button("Keep everything")) confirmForgetAll = false;
+        }
     }
 
     /// <param name="scope">
@@ -1619,6 +1653,9 @@ public sealed class MainWindow : Window
         }
     }
 
+    /// <summary>Set by the first press of "Forget everything", waiting for the second.</summary>
+    private bool confirmForgetAll;
+
     private void ForgetHoldingRow(HoldingSnapshot h)
     {
         if (ImGui.Button($"Forget###rmh{h.Id}"))
@@ -1640,7 +1677,8 @@ public sealed class MainWindow : Window
     {
         var local = takenUtc.ToLocalTime();
         var age = DateTime.UtcNow - takenUtc;
-        var when = age.TotalMinutes < 90 ? $"{(int)age.TotalMinutes} min ago"
+        var when = age.TotalMinutes < 1 ? "just now"
+                 : age.TotalMinutes < 90 ? $"{(int)age.TotalMinutes} min ago"
                  : age.TotalHours < 48 ? $"{(int)age.TotalHours} hours ago"
                  : $"{(int)age.TotalDays} days ago";
 
@@ -2053,7 +2091,7 @@ public sealed class MainWindow : Window
         ImGui.Spacing();
         ImGui.TextWrapped("A message in chat confirms each recording:");
         ImGui.TextDisabled("    [FMF] Private Estate (Owned, Medium): 300 placed, 88 stored.");
-        ImGui.TextDisabled("    [FMF] Fishbone (retainer): 33 furnishings recorded.");
+        ImGui.TextDisabled("    [FMF] Retainer Name (retainer): 33 furnishings recorded.");
         ImGui.Spacing();
         ImGui.TextWrapped("Once everything is recorded, you can turn these messages off in Settings.");
 

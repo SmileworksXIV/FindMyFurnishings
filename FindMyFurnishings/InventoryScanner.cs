@@ -50,7 +50,7 @@ public sealed unsafe class InventoryScanner
     /// <summary>
     /// The character named in a container's id, where there is one.
     ///
-    /// "bags.Sarna Umbra" and "saddle.Current Mood" carry it. "retainer.Flykra" does not
+    /// "bags.Character Name" and "saddle.Character Name" carry it. "retainer.Retainer Name" does not
     /// - a retainer's id is the retainer's own name. Empty for those, which is the honest
     /// answer rather than a guess.
     /// </summary>

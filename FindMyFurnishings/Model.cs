@@ -258,7 +258,7 @@ public sealed class HoldingSnapshot
 }
 
 /// <summary>
-/// How a character is written down: "Sarna Umbra (Cactuar)".
+/// How a character is written down: "Character Name (World)".
 ///
 /// A name alone is not a character. The same name can exist on every world, and plenty of
 /// players keep an alt of the same name on another one - recorded by name only, the two
@@ -297,7 +297,7 @@ public static class CharacterName
         return x.Length == 0 || y.Length == 0 || x == y;
     }
 
-    /// <summary>"Sarna Umbra's inventory (Cactuar)" - the possessive goes on the name, not the world.</summary>
+    /// <summary>"Character Name's inventory (World)" - the possessive goes on the name, not the world.</summary>
     public static string Owns(string label, string thing)
     {
         var world = World(label);

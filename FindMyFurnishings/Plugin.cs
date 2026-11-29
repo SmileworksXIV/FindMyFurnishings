@@ -70,7 +70,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
     }
 
     /// <summary>
-    /// The logged-in character as everything is filed: "Sarna Umbra (Cactuar)".
+    /// The logged-in character as everything is filed: "Character Name (World)".
     ///
     /// HOME world, not the one being visited - a character does not become somebody else
     /// by travelling. Falls back to the bare name for the moment the world cannot be read;
@@ -385,6 +385,9 @@ public sealed unsafe class Plugin : IDalamudPlugin
         Commands.RemoveHandler(Command);
         Commands.RemoveHandler(AliasCommand);
         windows.RemoveAllWindows();
+
+        // Static, so it would otherwise keep Dalamud's texture service alive after unload.
+        Icons.Provider = null;
     }
 
     private void Toggle() => main.IsOpen = !main.IsOpen;
@@ -1008,7 +1011,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
     /// <summary>
     /// Moves everything recorded under a bare name to that name with its world.
     ///
-    /// Records made before worlds were kept say only "Sarna Umbra". When a character of
+    /// Records made before worlds were kept say only "Character Name". When a character of
     /// that name is identified - by a property's world, or by logging in - those records
     /// become theirs. If two characters share the name, whichever is identified first
     /// takes what was already merged under it; there is nothing left in the old records to

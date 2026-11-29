@@ -498,13 +498,13 @@ public sealed unsafe class HousingReader
         snap.Partial = !snap.PlacedLoaded || !snap.StoreroomLoaded;
         snap.StoreroomPagesLoaded = LoadedStoreroomPages(indoors);
 
-        log.Information($"[FMF] Container capacity at {snap.Address}: " +
+        log.Debug($"[FMF] Container capacity at {snap.Address}: " +
                         $"{snap.PlacedCapacity} placed slots, {snap.StoredCapacity} stored slots " +
                         $"(estate={snap.Estate?.ToString() ?? "unknown"}).");
 
-        log.Information($"[FMF] Captured {snap.Pieces.Count:N0} pieces at {snap.Address} " +
-                        $"(placed loaded: {snap.PlacedLoaded}, storeroom loaded: " +
-                        $"{snap.StoreroomLoaded}).");
+        log.Debug($"[FMF] Captured {snap.Pieces.Count:N0} pieces at {snap.Address} " +
+                  $"(placed loaded: {snap.PlacedLoaded}, storeroom loaded: " +
+                  $"{snap.StoreroomLoaded}).");
         return snap;
     }
 
@@ -705,21 +705,20 @@ public sealed unsafe class HousingReader
     {
         try
         {
-            foreach (var row in data.GetExcelSheet<TerritoryType>())
+            // Asked for by number. This used to walk the whole sheet to find one row.
+            if (!data.GetExcelSheet<TerritoryType>().TryGetRow(territoryTypeId, out var row))
+                return string.Empty;
+
+            var name = row.Name.ExtractText();
+            if (name.Length < 2 || name[^2] != 'i') return string.Empty;
+
+            return name[^1] switch
             {
-                if (row.RowId != territoryTypeId) continue;
-
-                var name = row.Name.ExtractText();
-                if (name.Length < 2 || name[^2] != 'i') return string.Empty;
-
-                return name[^1] switch
-                {
-                    '1' => "Small",
-                    '2' => "Medium",
-                    '3' => "Large",
-                    _ => string.Empty,
-                };
-            }
+                '1' => "Small",
+                '2' => "Medium",
+                '3' => "Large",
+                _ => string.Empty,
+            };
         }
         catch (Exception ex)
         {
@@ -791,11 +790,8 @@ public sealed unsafe class HousingReader
     {
         try
         {
-            foreach (var row in data.GetExcelSheet<World>())
-            {
-                if (row.RowId != worldId) continue;
+            if (data.GetExcelSheet<World>().TryGetRow(worldId, out var row))
                 return row.Name.ExtractText();
-            }
         }
         catch (Exception ex)
         {
@@ -809,9 +805,8 @@ public sealed unsafe class HousingReader
     {
         try
         {
-            foreach (var row in data.GetExcelSheet<TerritoryType>())
+            if (data.GetExcelSheet<TerritoryType>().TryGetRow(territoryTypeId, out var row))
             {
-                if (row.RowId != territoryTypeId) continue;
                 var name = row.PlaceName.Value.Name.ExtractText();
                 if (!string.IsNullOrEmpty(name)) return name;
             }
