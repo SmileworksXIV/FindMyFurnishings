@@ -7,13 +7,9 @@ namespace FindMyFurnishings;
 
 /// <summary>
 /// Screenshot mode: every character and retainer name on screen swapped for a stand-in.
-///
-/// It works on a copy. The window is pointed at a duplicate of the index with the names
-/// rewritten, and the real one is never touched - recording carries on into it as usual,
-/// and nothing done to the copy is written to disk. Turning the mode off, or reloading
-/// the plugin, throws the copy away.
-///
-/// Kept in one file on purpose, so it can be lifted out again in one piece.
+/// 
+/// It works on a copy of the index. The real one is never touched and nothing done to
+/// the copy is written to disk. Kept in one file so it can be lifted out in one piece.
 /// </summary>
 public sealed class Demo
 {

@@ -9,21 +9,13 @@ using Lumina.Excel.Sheets;
 namespace FindMyFurnishings;
 
 /// <summary>
-/// Reads the property you are standing in.
-///
-/// The client only holds furnishing data for the zone it has loaded, so this is the only
-/// moment the information exists. Everything the plugin can say about a property later is
-/// whatever was captured here.
+/// Reads the property you are standing in. The client only holds furnishing data for
+/// the zone it has loaded, so this is the only moment the information exists.
 /// </summary>
 public sealed unsafe class HousingReader
 {
-    // The property's containers, found by name rather than listed by hand.
-    //
-    // Each set is a run of pages the game numbers in its own enum - Storeroom1 to
-    // Storeroom11 today. Writing those out fixed the plugin to today's count: a page added
-    // by a later patch, which is how more storage would arrive, was simply never read, and
-    // nothing about that looked like an error. Discovered this way, a new page is picked up
-    // by rebuilding against the game's new data, with no change here.
+    // The property's containers, found by name in the game's own enum, so a page added by
+    // a later patch is picked up without a change here.
 
     /// <summary>Interior storerooms, in page order. The exterior ones are separate.</summary>
     private static readonly InventoryType[] InteriorStore = Pages("HousingInteriorStoreroom");
@@ -31,12 +23,10 @@ public sealed unsafe class HousingReader
     private static readonly InventoryType[] ExteriorStore = Pages("HousingExteriorStoreroom");
 
     /// <summary>
-    /// Items placed in this property, as the property's own containers.
-    ///
-    /// NOT read from the furniture manager's table. That table is not scoped to your
-    /// estate - standing in a yard it holds every plot rendered around you, which indexed
-    /// the neighbours' gardens as if they were yours. These containers belong to the
-    /// estate itself, and their sizes are the game's own placement limits.
+    /// Items placed in this property, read from the property's own containers.
+    /// 
+    /// Not from the furniture manager's table, which is not scoped to your estate: in a
+    /// yard it holds every plot rendered around you.
     /// </summary>
     private static readonly InventoryType[] InteriorPlaced = Pages("HousingInteriorPlacedItems");
 
@@ -80,33 +70,19 @@ public sealed unsafe class HousingReader
     }
 
     /// <summary>
-    /// True when we are standing in a property whose contents we are entitled to record.
-    ///
-    /// Gated on the game's own permission check, so a friend's house you are merely
-    /// visiting is never indexed. That is a deliberate limit, not an oversight: an index
-    /// of somebody else's belongings is not this plugin's business.
+    /// True when standing in a property whose contents may be recorded. A house you are
+    /// merely visiting is never indexed.
     /// </summary>
     public static bool CanIndexHere() => CanIndexHere(false, out _);
 
     /// <summary>
     /// Whether this property may be recorded, and why.
-    ///
-    /// The teleport list is the authority when it answers: it is the game's own list of
-    /// the estates you hold, and it names a shared estate as such so one can be refused
-    /// outright. But it cannot always identify where you are standing - indoors the house
-    /// id carries the interior territory, which no teleport destination matches - and
-    /// making it the only test meant walking into your own house recorded nothing at all.
-    ///
-    /// So there are two fallbacks. An open Housing window is the stronger of them: the
-    /// game only opens one for a property you are allowed to edit, which makes it an
-    /// access check as well as the freshness guarantee it was already needed for. It is
-    /// also the only one that works in a yard, where HasHousePermissions() is false even
-    /// on your own plot.
-    ///
-    /// Failing that, the game's permission check, which does work indoors. Both fallbacks
-    /// are looser than the teleport list: they are true for a Free Company estate you
-    /// have been granted editing rights to, which is the point. An explicitly shared
-    /// estate is refused whichever path is taken.
+    /// 
+    /// The teleport list is the authority when it answers: it is the game's list of the
+    /// estates you hold, and it names a shared estate as such. It cannot always identify
+    /// where you are standing, so there are two fallbacks. An open Housing window, which
+    /// the game only opens where you may edit, and which also works in a yard. Failing
+    /// that, the game's permission check, which works indoors.
     /// </summary>
     public static bool CanIndexHere(bool housingWindowOpen, out string why,
                                     bool allowShared = false)
@@ -149,9 +125,6 @@ public sealed unsafe class HousingReader
 
     /// <summary>
     /// The identity of the property underfoot, without reading any of its contents.
-    ///
-    /// Exists so the periodic check can ask "am I somewhere new?" cheaply. Capturing first
-    /// and comparing afterwards did the full scan every few seconds and threw it away.
     /// </summary>
     public static string CurrentKeyId(bool housingWindowOpen = false)
     {
@@ -166,11 +139,8 @@ public sealed unsafe class HousingReader
     }
 
     /// <summary>
-    /// How many of this property's containers are loaded right now.
-    ///
-    /// Placed items and storerooms only arrive once the housing or storeroom window has
-    /// been opened, so this number rising is the signal that a property recorded as
-    /// incomplete is worth recording again.
+    /// How many of this property's containers are loaded right now. They only arrive once
+    /// the housing or storeroom window has been opened.
     /// </summary>
     public static int LoadedStoreroomPages(bool indoors)
     {
@@ -194,15 +164,9 @@ public sealed unsafe class HousingReader
     }
 
     /// <summary>
-    /// A cheap value that changes whenever the housing containers do.
-    ///
-    /// Walks the same pages a capture would, but touches only the raw slot ids - no sheet
-    /// lookups, no allocation, no snapshot. That is what makes it safe to run several
-    /// times a second while a Housing window is open, so a piece moved is noticed at once
-    /// rather than whenever the next slow tick happens to land.
-    ///
-    /// Not loaded is folded in deliberately: pages arriving or going away is itself a
-    /// change worth re-reading for.
+    /// A cheap value that changes whenever the housing containers do. It touches only the
+    /// raw slot ids, so it is safe to run several times a second. Pages that are not
+    /// loaded are folded in: one arriving is itself a change.
     /// </summary>
     public static long RawSignature(bool indoors)
     {
@@ -253,16 +217,11 @@ public sealed unsafe class HousingReader
         e->HouseId.Id != ulong.MaxValue && (byte)e->EstateType != 0xFF;
 
     /// <summary>
-    /// What kind of estate this is, according to the game itself.
-    ///
-    /// The teleport menu distinguishes Estate Hall (Private), Estate Hall (Free Company),
-    /// Shared Estate and Apartment, and this is where that comes from: each destination
-    /// carries an EstateType and the HouseId it belongs to. Nothing on HousingManager
-    /// makes that distinction.
-    ///
-    /// Returns null whenever the list is missing, empty or unfilled, in which case naming
-    /// falls back to what the address alone can settle. That is the common case rather
-    /// than the exception, so it has to be cheap and silent.
+    /// What kind of estate this is, according to the game's teleport list. Each
+    /// destination carries an EstateType and the HouseId it belongs to.
+    /// 
+    /// Null whenever the list is missing or unfilled, which is common; naming then falls
+    /// back to what the address alone can settle.
     /// </summary>
     public static EstateType? EstateHere() => EstateOf(CurrentHouseIdOrZero(), out _);
 
@@ -284,12 +243,9 @@ public sealed unsafe class HousingReader
 
     /// <summary>
     /// Which kind of estate a house id is, remembered for a few seconds.
-    ///
-    /// The uncached answer comes from a GAME function, and calling that function at the
-    /// wrong moment crashed the client outright. A property does not change what it is, so
-    /// asking once and keeping the answer removes almost every call without costing
-    /// anything: the only thing that moves is which property you are standing in, and that
-    /// is a different id.
+    /// 
+    /// The uncached answer comes from a game function that crashed the client when called
+    /// mid-transition. A property does not change what it is, so the answer is kept.
     /// </summary>
     public static EstateType? EstateOf(ulong houseId, out string diagnosis)
     {
@@ -374,11 +330,8 @@ public sealed unsafe class HousingReader
                 if (e->HouseId.Id == houseId) { diagnosis += ", exact match"; return e->EstateType; }
             }
 
-            // Indoors the id carries the INTERIOR's territory, which no teleport entry
-            // has, so the hall of an estate you own never matches exactly. Compared again
-            // with the territory left out. Only a single match counts: the same ward and
-            // plot numbers exist in every district, and two entries agreeing on everything
-            // but the district cannot say which one this is.
+            // Indoors the id carries the interior's territory, which no teleport entry has, so it
+            // is compared again with the territory left out. Only a single match counts.
             var territoryBits = new HouseId { TerritoryTypeId = ushort.MaxValue }.Id;
             EstateType? loose = null;
             var looseMatches = 0;
@@ -399,22 +352,17 @@ public sealed unsafe class HousingReader
                 return loose;
             }
 
-            // A chamber is a room. This used to call ANY unmatched property in the same
-            // ward as an estate of yours a chamber - which named the hall itself, and an
-            // apartment in that ward, "Free Company Chamber" and read only 150 of their
-            // slots. Standing in a numbered room that is not an apartment is what makes it
-            // one; anything else unmatched is simply not identified.
+            // A chamber is a numbered room that is not an apartment. Anything else unmatched is
+            // simply not identified.
             if (room <= 0 || here.IsApartment)
             {
                 diagnosis += ", no entry for this property and not in a chamber";
                 return null;
             }
 
-            // A Free Company chamber has no teleport entry of its own - you reach it
-            // through the estate. So an unmatched room in the same world and ward as
-            // exactly one estate you own is a chamber inside it. Shared estates are left
-            // out of that count: chambers do not exist in them, and counting them would
-            // make a guest's ward look ambiguous.
+            // A chamber has no teleport entry of its own. An unmatched room in the same world and
+            // ward as exactly one estate you own is a chamber inside it. Shared estates do not
+            // count: chambers do not exist in them.
             var candidates = 0;
 
             for (var i = 0; i < count; i++)
@@ -441,9 +389,6 @@ public sealed unsafe class HousingReader
 
     /// <summary>
     /// True when this estate is one the player is a guest on rather than an owner of.
-    ///
-    /// Shared estates are deliberately never indexed. Access is not ownership, and a
-    /// record of what is in somebody else's house is not this plugin's to keep.
     /// </summary>
     public static bool IsSharedEstate() => EstateHere() == EstateType.SharedEstate;
 
@@ -475,11 +420,8 @@ public sealed unsafe class HousingReader
         };
         Describe(snap, probeGame: true);
 
-        // Only as many pages as this property can fill. The containers are shared across
-        // an estate and its chambers, and the pages past a chamber's allocation still hold
-        // the hall's storeroom - reading all eleven gave 186 stored where the game showed
-        // 91. The placed pages beyond the allocation came back empty, which is why placed
-        // was right all along and only storage was inflated.
+        // Only as many pages as this property can fill. The containers are shared across an
+        // estate and its chambers, and pages past a chamber's allocation hold the hall's.
         var pages = PagesFor(snap.Estate);
 
         snap.PlacedLoaded = ReadContainers(indoors ? InteriorPlaced : ExteriorPlaced,
@@ -509,21 +451,13 @@ public sealed unsafe class HousingReader
     }
 
     /// <summary>
-    /// Reads a set of the property's containers.
-    ///
-    /// Each page loads independently, exactly like the Free Company chest - asking "is it
-    /// open" and then reading page 7 can report a confident zero for a page that simply
-    /// has not arrived. So pages are checked one at a time, and any page that is missing
-    /// marks the whole snapshot partial rather than quietly shrinking the count.
+    /// Slots per housing container page.
     /// </summary>
-    /// <summary>Slots per housing container page.</summary>
     private const int PageSize = 50;
 
     /// <summary>
-    /// How many pages of a property's containers are actually its own.
-    ///
-    /// A chamber holds 150, which is three pages; the rest of the estate's eleven belong
-    /// to the hall. Properties with no smaller limit read everything.
+    /// How many pages of a property's containers are its own. A chamber holds 150, which
+    /// is three pages; properties with no smaller limit read everything.
     /// </summary>
     private static int PagesFor(EstateType? estate) => estate switch
     {
@@ -535,11 +469,8 @@ public sealed unsafe class HousingReader
         _ => int.MaxValue,
     };
 
-    /// <returns>True if at least one of these containers had actually loaded.</returns>
-    /// <param name="slots">
-    /// Total room across the pages that answered - the property's own capacity, straight
-    /// from the game rather than from a table of estate sizes that would need maintaining.
-    /// </param>
+    /// <returns>True if at least one of these containers had loaded.</returns>
+    /// <param name="slots">Total room across the pages that answered.</param>
     private bool ReadContainers(InventoryType[] pages, Spot spot, PropertySnapshot snap,
                                 int maxPages, out int slots)
     {
@@ -592,15 +523,8 @@ public sealed unsafe class HousingReader
     }
 
     /// <summary>
-    /// Names a property and files it under a section.
-    ///
-    /// Public and re-runnable, so entries recorded under older naming rules can be
-    /// relabelled without having to go and stand in each one again.
-    ///
-    /// What the game will tell us is whether somewhere is an apartment, and whether it has
-    /// a room number. What it will NOT tell us - at least through anything verified here -
-    /// is whether a plot is a personal estate or a Free Company house. Plots therefore
-    /// default to personal, and the section is left editable rather than guessed at.
+    /// Names a property and files it under a section. Re-runnable, so entries recorded
+    /// under older naming rules are relabelled without a visit.
     /// </summary>
     public void Describe(PropertySnapshot snap, bool probeGame = false)
     {
@@ -678,12 +602,8 @@ public sealed unsafe class HousingReader
     }
 
     /// <summary>
-    /// The logged-in character's Free Company, by name and by id.
-    ///
-    /// The name is what anyone reads; the id is what the chest is filed under, because a
-    /// company can be renamed and two companies on different worlds can share a name.
-    /// Empty when the proxy has not been populated - no company, or not loaded yet - and
-    /// every caller treats empty as "do not claim to know".
+    /// The logged-in character's Free Company, by name and by id. Empty when it has not
+    /// loaded or there is none, which every caller treats as "do not claim to know".
     /// </summary>
     public static string FreeCompanyName() => Company(out var name, out _) ? name : string.Empty;
 

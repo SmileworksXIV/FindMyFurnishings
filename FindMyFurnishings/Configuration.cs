@@ -17,22 +17,18 @@ public class Configuration : IPluginConfiguration
     public Dictionary<string, HoldingSnapshot> Holdings { get; set; } = new();
 
     /// <summary>
-    /// Search hides anything already placed. Remembered between sessions, because someone
-    /// who searches for what they can still put down tends to keep doing it.
+    /// Hide anything already placed. Remembered between sessions.
     /// </summary>
     public bool SearchStoredOnly { get; set; }
 
     /// <summary>
-    /// The old sort setting, from when it ordered the whole list: 0 item name, 1 stored
-    /// items first, 2 inventories first, 3 quantity high to low, 4 quantity low to high.
-    /// Read once by <see cref="MigrateSort"/> and then left at -1.
+    /// The old sort setting. Read once by <see cref="MigrateSort"/> and then left at -1.
     /// </summary>
     public int SearchSort { get; set; }
 
     /// <summary>
     /// How the places one furnishing is found in are ordered: 0 stored items first,
-    /// 1 quantity high to low, 2 quantity low to high. Furnishings themselves are always
-    /// listed by name.
+    /// 1 quantity high to low, 2 quantity low to high. Furnishings are always by name.
     /// </summary>
     public int SortWithin { get; set; }
 
@@ -57,10 +53,8 @@ public class Configuration : IPluginConfiguration
     public bool ShowCharacterColumn { get; set; } = true;
 
     /// <summary>
-    /// Characters left OUT of a search, as they are written in the list.
-    ///
-    /// Kept as the ones switched off rather than the ones switched on, so a character
-    /// recorded for the first time is searched without anyone having to go and tick it.
+    /// Characters left out of a search. Kept as the ones switched off, so a character
+    /// recorded for the first time is searched without anyone ticking it.
     /// </summary>
     public List<string> SearchExcluded { get; set; } = new();
 
@@ -75,30 +69,23 @@ public class Configuration : IPluginConfiguration
 
     /// <summary>
     /// Collapse identical rows into one with a count.
-    ///
-    /// Six of the same lamp in the same room is one fact. Listing it six times reads like
-    /// a fault in the list rather than six lamps.
     /// </summary>
     public bool StackIdentical { get; set; } = true;
 
     /// <summary>
-    /// Characters in the order the player put them in, as "Name (World)". It decides the
-    /// order of the Furnishings tab and the sidebar, and is what "Character priority"
-    /// sorts by. A character not on it comes after those that are.
+    /// Characters in the order the player put them in, as "Name (World)". Sets the order
+    /// of the Furnishings tab and the sidebar, and what "Character priority" follows.
     /// </summary>
     public List<string> CharacterOrder { get; set; } = new();
 
     /// <summary>
-    /// The old remembered list, by item id. Ticking one copy of an item ticked every copy
-    /// everywhere, because the id was all that was kept. Read once at load, turned into
-    /// lines by <see cref="MigrateWatched"/>, and left empty from then on.
+    /// The old remembered list, by item id. Read once at load, turned into lines by
+    /// <see cref="MigrateWatched"/>, and left empty from then on.
     /// </summary>
     public List<uint> Watched { get; set; } = new();
 
     /// <summary>
-    /// Lines you are collecting. A shopping list: tick the copies you are going to fetch
-    /// and they stay on screen, so a trip round four properties is one list rather than
-    /// four searches and a memory test.
+    /// Lines you are collecting: the copies you have ticked to fetch.
     /// </summary>
     public List<WatchedLine> WatchedLines { get; set; } = new();
 
@@ -115,8 +102,7 @@ public class Configuration : IPluginConfiguration
     public TextColor ColorGuest { get; set; } = new();
 
     /// <summary>
-    /// Stored yellow, the rest white. The yellow is the palette's own (#FFFF00), so the
-    /// default is a colour the palette can also give back.
+    /// Stored yellow, the rest white.
     /// </summary>
     public void ResetColors()
     {
@@ -132,8 +118,7 @@ public class Configuration : IPluginConfiguration
     public List<SavedList> SavedLists { get; set; } = new();
 
     /// <summary>
-    /// Keeps the furnishings on the remembered list as a new saved list. Six ticked lines
-    /// of one lamp are one furnishing here: a saved list shows every copy anyway.
+    /// Keeps the furnishings on the remembered list as a new saved list.
     /// </summary>
     /// <returns>The new list, or null when nothing is ticked.</returns>
     public SavedList? SaveWatchedAsList()
@@ -197,8 +182,8 @@ public class Configuration : IPluginConfiguration
     }
 
     /// <summary>
-    /// Where this piece sits in the list, or -1. Compared field by field, numbers first,
-    /// because it is asked once per row per frame and must not build a string to answer.
+    /// Where this piece sits in the list, or -1. Compared field by field without building
+    /// a string, because it is asked once per row.
     /// </summary>
     public int FindWatched(string source, Piece p)
     {
@@ -244,9 +229,7 @@ public class Configuration : IPluginConfiguration
         });
 
     /// <summary>
-    /// Turns an old item-id list into lines: every place each item currently sits, which
-    /// is exactly what the old list showed. Not held to the limit - nothing already
-    /// remembered should vanish because of an update.
+    /// Turns an old item-id list into lines: every place each item currently sits.
     /// </summary>
     public bool MigrateWatched()
     {
@@ -275,22 +258,14 @@ public class Configuration : IPluginConfiguration
     }
 
     /// <summary>
-    /// Confirm each automatic recording in chat.
-    ///
-    /// A property records itself whenever its Housing window opens, which is also every
-    /// time you open that window to move one thing - so the confirmation can become noise.
-    /// Turning it off silences only those: an explicit /fmf here still confirms, and
-    /// anything that went wrong is still said.
+    /// Confirm each automatic recording in chat. Off silences only those: /fmf here still
+    /// confirms, and anything that went wrong is still said.
     /// </summary>
     public bool AnnounceCaptures { get; set; } = true;
 
     /// <summary>
-    /// Also record estates you only have editing rights on.
-    ///
-    /// This is YOUR setting about YOUR index, and it cannot be anything else. A Dalamud
-    /// plugin sees only its own client, so nothing here asks the owner's permission or
-    /// could be made to - the owner may not even run this plugin. It records only what
-    /// the game already shows you when it lets you decorate, and never whose estate it is.
+    /// Also record estates you only have editing rights on. It records what the game
+    /// shows you when it lets you decorate, and never whose estate it is.
     /// </summary>
     public bool RecordSharedEstates { get; set; } = true;
 
@@ -301,13 +276,8 @@ public class Configuration : IPluginConfiguration
     public bool RecordCompanyEstates { get; set; } = true;
 
     /// <summary>
-    /// Which Free Company each character belongs to.
-    ///
-    /// Company property is the company's, not the character's who walked in - but a
-    /// character does belong to a company, and that is what lets a hall appear under
-    /// everyone actually in it rather than under whoever recorded it. Filled in as each
-    /// character plays, so an alt not logged into since this existed simply has no entry
-    /// and its company's property stays in its own group.
+    /// Which Free Company each character belongs to, so a hall appears under everyone in
+    /// that company. Kept on this computer and never shown.
     /// </summary>
     public Dictionary<string, string> CompanyOf { get; set; } = new();
 
@@ -315,12 +285,8 @@ public class Configuration : IPluginConfiguration
     public int StaleAfterDays { get; set; } = 30;
 
     /// <summary>
-    /// Bumped on every write. Static, so it is never serialised and never survives a
-    /// restart - it only has to be different from the last value the UI saw.
-    ///
-    /// The window used to rebuild its search results from every piece in every property
-    /// on every frame, twice, because it had no way of knowing whether anything had
-    /// changed since the last one. This is that way.
+    /// Bumped on every write, so the window knows when what it worked out is out of date.
+    /// Static, so it is never saved.
     /// </summary>
     public static int Revision;
 

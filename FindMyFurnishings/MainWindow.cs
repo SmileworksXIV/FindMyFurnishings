@@ -80,13 +80,8 @@ public sealed class MainWindow : Window
     private bool selectSearch;
 
     /// <summary>
-    /// Opens the window on the Search tab with this already typed in. What "/fmf oak bed"
-    /// was always described as doing.
-    /// </summary>
-    /// <summary>
     /// Writes what the search box is doing to the log: what is typed, what is switched
-    /// off, and for every place recorded whether it is searched and how many of its
-    /// pieces match. For working out why something recorded does not come up.
+    /// off, and for every place recorded whether it is searched and how many pieces match.
     /// </summary>
     public void DumpSearch(Dalamud.Plugin.Services.IPluginLog log, string me)
     {
@@ -134,9 +129,8 @@ public sealed class MainWindow : Window
     private bool firstDrawDone;
 
     /// <summary>
-    /// True until a single furnishing has been recorded anywhere. Bags are scanned at
-    /// login and can be on record with nothing in them, so it is pieces that are counted,
-    /// not places.
+    /// True until a single furnishing has been recorded anywhere. Pieces are counted, not
+    /// places: bags are scanned at login and can be on record with nothing in them.
     /// </summary>
     private bool NothingRecorded()
     {
@@ -164,10 +158,8 @@ public sealed class MainWindow : Window
             // Search every time another one was clicked.
             var searchFlags = selectSearch ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
 
-            // A fresh install has nothing to search, so the first time the window is drawn
-            // it opens on Support, where the steps for recording are. Once any furnishing
-            // has been recorded this never applies again and Search comes first as usual.
-            // A search typed as a command still wins.
+            // A fresh install has nothing to search, so the first draw opens on Support. Once
+            // any furnishing is recorded this never applies again. A typed search still wins.
             var supportFlags = ImGuiTabItemFlags.None;
 
             if (!firstDrawDone)
@@ -196,9 +188,6 @@ public sealed class MainWindow : Window
 
     /// <summary>
     /// The view options down the left, and the tab's own content beside them.
-    ///
-    /// They used to sit above the results, where five rows of tick boxes pushed the list
-    /// they were filtering halfway down the window.
     /// </summary>
     private void WithSidebar(string id, Action? top, Action body)
     {
@@ -248,9 +237,7 @@ public sealed class MainWindow : Window
 
         var searching = !string.IsNullOrWhiteSpace(search);
 
-        // Cached, because this runs on every frame the window is open. Rebuilding it from
-        // every piece in every property sixty times a second - twice over, since the
-        // hidden count used to be a second full search - was the window's whole cost.
+        // Cached: this runs on every frame the window is open.
         Refresh(searching ? search : string.Empty);
 
         if (!searching)
@@ -331,11 +318,7 @@ public sealed class MainWindow : Window
     private bool cachedFilter;
     private int cachedRevision = -1;
 
-    /// <summary>
-    /// Rebuilds the search results, but only when the question or the answer could have
-    /// changed: a different query, a different filter, or an index that has been written
-    /// to since. Otherwise the previous results stand and the frame costs nothing.
-    /// </summary>
+    // The "Sort by" choices, as stored in the config.
     private const int SortStoredFirst = 0;
     private const int SortQuantityHigh = 1;
     private const int SortQuantityLow = 2;
@@ -400,8 +383,7 @@ public sealed class MainWindow : Window
 
     /// <summary>
     /// Where a line is, written for a list that also has a Character column. Bags and the
-    /// saddlebag are just "Inventory (Bag 1)" - the column says whose - and everything
-    /// else is the place and then the spot in it.
+    /// saddlebag are just "Inventory (Bag 1)"; everything else is the place, then the spot.
     /// </summary>
     private static string PlaceText(string label, PlaceKind kind, Spot where, string detail)
     {
@@ -435,16 +417,8 @@ public sealed class MainWindow : Window
         if (q.Length == 0) cachedHidden = 0;
     }
 
-    /// <param name="hiddenByFilter">
-    /// How many matches "View stored items only" held back. Counted on the way past
-    /// rather than by searching a second time - a search that finds three things and
-    /// shows none of them looks exactly like a search that found nothing, so the number
-    /// is needed, but it is not worth a second walk of the whole index for.
-    /// </param>
-    /// <param name="outOfScope">
-    /// How many matches sit somewhere "Search in" has switched off. Counted for the same
-    /// reason: an unticked character with the only copy looks exactly like owning none.
-    /// </param>
+    /// <param name="hiddenByFilter">How many matches "View stored items only" held back.</param>
+    /// <param name="outOfScope">How many matches sit somewhere "Search in" has switched off.</param>
     private List<Hit> Find(string q, out int hiddenByFilter, out int outOfScope)
     {
         var skipped = 0;
@@ -497,9 +471,8 @@ public sealed class MainWindow : Window
         hiddenByFilter = hidden;
         outOfScope = skipped;
 
-        // Always by name. Within one furnishing, storerooms first when that is the
-        // chosen order. The two quantity orders are applied when the table is drawn
-        // instead, because a row's count only exists once identical pieces are stacked.
+        // Always by name. The quantity orders are applied when the table is drawn, because
+        // a row's count only exists once identical pieces are stacked.
         var byCharacter = Cfg.CharacterPriority;
         var storedFirst = Sort == SortStoredFirst;
 
@@ -514,9 +487,8 @@ public sealed class MainWindow : Window
     // ---------- what a search looks through ----------
 
     /// <summary>
-    /// Stored-only, the sort order and the "Search in" tick boxes. Drawn on the Search tab
-    /// and on Saved Lists with the same settings behind both, so a choice made on one
-    /// holds on the other.
+    /// The view options: stored-only, character priority, the sort order and the "Search
+    /// in" tick boxes. One set of settings behind both tabs that show it.
     /// </summary>
     private void DrawViewOptions()
     {
@@ -594,11 +566,9 @@ public sealed class MainWindow : Window
 
     /// <summary>
     /// Tick boxes for whose things, and which kinds of estate, a search looks through.
-    ///
-    /// Three kinds of estate, split the way ownership splits them rather than the way the
-    /// game's menus do: what is yours (a private estate, an apartment, your Private
-    /// Chambers), what you are a guest in, and what belongs to the company. The chambers
-    /// are in the company's house but they are your room, so they go with what is yours.
+    /// 
+    /// Estates are split by ownership: what is yours (a private estate, an apartment, your
+    /// Private Chambers), what belongs to the company, and what you are a guest in.
     /// </summary>
     private void DrawSearchFilters()
     {
@@ -607,11 +577,7 @@ public sealed class MainWindow : Window
 
         var people = SearchCharacters();
 
-        // One tick box to a line, here and for anything added to this sidebar later. There
-        // is room down the side, and a box that shares a line is easy to miss.
-        //
-        // Each group folds away. With several alts the list of characters is the long
-        // part, and someone who never changes it should not have to look at it.
+        // One tick box to a line, and each group folds away.
         if (people.Count > 0 && ImGui.TreeNodeEx("Character###searchwhoGroup", ImGuiTreeNodeFlags.DefaultOpen))
         {
             foreach (var who in people)
@@ -671,12 +637,9 @@ public sealed class MainWindow : Window
     }
 
     /// <summary>
-    /// The company estates a search may look in, by property id.
-    ///
-    /// A hall belongs to no single character, so a character's tick box cannot be read
-    /// straight off it. It is searched when somebody ticked belongs to its company - the
-    /// same matching that decides whose section it is listed under - and a hall nobody
-    /// here belongs to is searched whenever company estates are on at all.
+    /// The company estates a search may look in, by property id. A hall is searched when
+    /// somebody ticked belongs to its company; one nobody here belongs to is searched
+    /// whenever company estates are on.
     /// </summary>
     private HashSet<string> SearchableCompanyEstates()
     {
@@ -713,12 +676,10 @@ public sealed class MainWindow : Window
     private int rememberedRevision = -1;
 
     /// <summary>
-    /// Where each remembered line is now and how many are there, in one walk of the index
-    /// rather than one per line per frame. A line whose place or piece has gone keeps a
-    /// null location, and says so on screen.
-    ///
-    /// Not narrowed by "Search in" or "View stored items only": a line is on this list
-    /// because it was ticked by hand, and a filter changed afterwards should not hide it.
+    /// Where each remembered line is now and how many are there, in one walk of the index.
+    /// A line whose place or piece has gone keeps a null location.
+    /// 
+    /// Not narrowed by the view options: a line is here because it was ticked by hand.
     /// </summary>
     private List<(string? Location, string Who, PlaceKind Kind, int Count)> Remembered()
     {
@@ -775,8 +736,7 @@ public sealed class MainWindow : Window
     }
 
     /// <summary>
-    /// The shopping list. Tick lines anywhere in the plugin and they collect here, so a
-    /// run to fetch six things is one list rather than six searches and a memory test.
+    /// The Remembered list: lines ticked in the results collect here.
     /// </summary>
     private void DrawRemembered()
     {
@@ -852,13 +812,9 @@ public sealed class MainWindow : Window
                 ? new Vector2(0, ImGui.GetTextLineHeightWithSpacing() * 11)
                 : Vector2.Zero;
 
-            // The two lists are rebuilt together, so they only differ in length on the
-            // frame something was ticked elsewhere and not yet saved. Skip that frame.
-            //
-            // Drawn the way search results and saved lists are: a furnishing named once,
-            // a row under it for each remembered place, every second furnishing shaded.
-            // A table of its own for each shape, so one with four columns never inherits
-            // the widths of one with five.
+            // The two lists are rebuilt together, so they only differ in length on the frame
+            // something was ticked elsewhere and not yet saved. That frame is skipped.
+            // A separate table id for each shape, so four columns never inherit the widths of five.
             var showWho = ShowWho;
 
             if (found.Count == lines.Count &&
@@ -958,8 +914,6 @@ public sealed class MainWindow : Window
 
     /// <summary>
     /// Where every copy of every saved furnishing is right now, in one walk of the index.
-    /// Read from the current records each time they change, which is the whole point: a
-    /// saved list names furnishings, and this is what says where they are today.
     /// </summary>
     private Dictionary<uint, List<(string Text, string Who, bool Stored, PlaceKind Kind, int Count)>> SavedWhere()
     {
@@ -1041,12 +995,8 @@ public sealed class MainWindow : Window
     private DateTime renameSavedUntil = DateTime.MinValue;
 
     /// <summary>
-    /// Writes a list's new name to disk and starts the "Name saved." note.
-    ///
-    /// Called when the name box is clicked away from, and again from the end of every
-    /// frame in case it never was: switch tabs or close the window mid-word and the box
-    /// simply stops being drawn, which used to leave the new name unwritten until
-    /// something else happened to save.
+    /// Writes a list's new name to disk and starts the "Name saved." note. Called when the
+    /// name box is clicked away from, and from the end of every frame in case it never was.
     /// </summary>
     private void SaveRename()
     {
@@ -1063,10 +1013,10 @@ public sealed class MainWindow : Window
         base.OnClose();
     }
 
-    /// <summary>The furnishings of a saved list, by name. Always by name.</summary>
-    ///
-    /// Sorted once and kept until the index is next saved. An open list used to be sorted
-    /// again on every frame it was on screen.
+    /// <summary>
+    /// The furnishings of a saved list, by name. Sorted once and kept until the index is
+    /// next saved.
+    /// </summary>
     private List<SavedItem> Ordered(SavedList list)
     {
         if (orderedRevision != Configuration.Revision)
@@ -1089,10 +1039,8 @@ public sealed class MainWindow : Window
     private static readonly Vector4 Hover = new(1f, 1f, 1f, 0.13f);
 
     /// <summary>
-    /// A small square button with a cross drawn in its exact centre.
-    ///
-    /// Drawn, not written: a lower-case x sits on the text baseline, which left it low and
-    /// to one side in a button made to fit it.
+    /// A small square button with a cross drawn in its exact centre. Drawn, not written:
+    /// a lower-case x sits on the text baseline and lands off-centre.
     /// </summary>
     private static bool CrossButton(string id)
     {
@@ -1140,8 +1088,7 @@ public sealed class MainWindow : Window
 
     /// <summary>
     /// A saved list as one table: a row for each place a furnishing is in, with the
-    /// furnishing named on its first row only. Every second furnishing is shaded, so the
-    /// rows that belong to one read as a block.
+    /// furnishing named on its first row only and every second furnishing shaded.
     /// </summary>
     /// <returns>The furnishing whose remove button was pressed, if one was.</returns>
     private SavedItem? DrawSavedTable(
@@ -1337,8 +1284,7 @@ public sealed class MainWindow : Window
 
     /// <summary>
     /// The colour a row is written in, from Settings. A stored piece takes the storeroom
-    /// colour whatever kind of estate it is in - "is it out or put away" is the question
-    /// the tint was first added to answer - and everything else goes by where it is.
+    /// colour whatever kind of estate it is in; everything else goes by where it is.
     /// </summary>
     private Vector4? Tint(bool stored, PlaceKind kind)
     {
@@ -1437,19 +1383,12 @@ public sealed class MainWindow : Window
         List<PropertySnapshot> CompanyRows);
 
     /// <summary>
-    /// Everything indexed, arranged the way it is shown: by character, then by kind.
-    ///
-    /// One arrangement, used by both the Furnishings tab and the Removal tab, so the two
-    /// can never disagree about where something belongs.
-    ///
-    /// Grouped by character rather than by kind. With alts, "Apartment" and "someone's
-    /// inventory" repeated down the list with no way to tell whose was whose.
-    ///
+    /// Everything indexed, arranged the way it is shown: by character, then by kind. Used
+    /// by both the Furnishings tab and the Removal tab.
+    /// 
     /// Company property sits inside the sections of the characters who belong to that
-    /// company - matched by company, never by who happened to record it. An alt in another
-    /// company does not get somebody else's hall in their section, and a hall whose
-    /// company nobody here belongs to comes back in <paramref name="orphans"/> rather than
-    /// being filed under a guess.
+    /// company, matched by company and never by who recorded it. A hall whose company
+    /// nobody here belongs to comes back in <paramref name="orphans"/>.
     /// </summary>
     private List<CharacterSection>? sectionsCache;
     private List<PropertySnapshot> orphansCache = new();
@@ -1457,10 +1396,8 @@ public sealed class MainWindow : Window
     private string sectionsMe = string.Empty;
 
     /// <summary>
-    /// Kept until the index is next written to or a different character logs in. Working
-    /// this out sorts and groups everything recorded, and it was being done on every
-    /// frame the Furnishings or Removal tab was open. The lists it hands back are shared
-    /// between frames, so nothing that receives them may change them.
+    /// Kept until the index is next written to or a different character logs in. The lists
+    /// it hands back are shared between frames, so nothing that receives them may change them.
     /// </summary>
     private List<CharacterSection> Sections(out List<PropertySnapshot> orphans)
     {
@@ -1578,11 +1515,8 @@ public sealed class MainWindow : Window
     private static string CompanyHeading(string who) => "Free Company Estate";
 
     /// <summary>
-    /// Whether a property is somebody else's that you merely have the run of.
-    ///
-    /// Only the teleport list can say so, and it only says so for estates explicitly
-    /// shared with you. An estate it has nothing to say about is treated as your own,
-    /// which is what it was before guest estates had a section at all.
+    /// Whether a property is somebody else's that you have editing rights on. Only the
+    /// teleport list can say so; an estate it says nothing about is treated as your own.
     /// </summary>
     private static bool IsGuest(PropertySnapshot p) => p.Estate == EstateType.SharedEstate;
 
@@ -1607,9 +1541,8 @@ public sealed class MainWindow : Window
             : pieces;
 
     /// <summary>
-    /// A property header that explains its own number: how much is out in the room and how
-    /// much is in the storeroom. The same wording for every kind of property, and no
-    /// maximum - the game's own Furnishings window is the place for that.
+    /// A property header that explains its own number: how much is placed and how much is
+    /// in the storeroom.
     /// </summary>
     private static string Breakdown(PropertySnapshot p)
     {
@@ -1650,14 +1583,10 @@ public sealed class MainWindow : Window
         if (ImGui.InputTextWithHint($"##name{p.Key.Id}", hint, ref name, 60))
             p.CustomName = name;
 
-        // Written when you finish typing, not on every key. A save serialises the whole
-        // index, and a twelve-letter name used to do that twelve times.
+        // Written when you finish typing, not on every key: a save serialises the whole index.
         if (ImGui.IsItemDeactivatedAfterEdit())
             Cfg.Save(Plugin.PluginInterface);
 
-        // There was a section picker here. The list is grouped by character now and reads
-        // nothing from a property's section, so the picker changed a value that nothing
-        // looked at.
 
         DrawTable($"##t{p.Key.Id}", () => Sorted(Visible(p.Pieces).Select(x =>
             new Hit("p:" + p.Key.Id, p.Label, p.TakenUtc, p.Partial, x, KindOf(p)))), showLocation: false);
@@ -1668,9 +1597,7 @@ public sealed class MainWindow : Window
 
     /// <summary>
     /// What a container is called under its own character's heading: "Inventory" and
-    /// "Saddlebag", with no name on them. The heading above already says whose they are.
-    /// Search, the Remembered list and saved lists keep the full name, because there a
-    /// line stands alone.
+    /// "Saddlebag". Search, Remembered and saved lists keep the full name.
     /// </summary>
     private static string ShortName(HoldingSnapshot h) =>
         h.Id.StartsWith("bags.", StringComparison.Ordinal) ? "Inventory"
@@ -1679,9 +1606,7 @@ public sealed class MainWindow : Window
 
     private void DrawHolding(HoldingSnapshot h)
     {
-        // A container has no placed-versus-stored to explain, so it just says how many -
-        // and says what it is counting, because a bare "0 total" on a retainer reads like
-        // the retainer was never read rather than like it holds no furniture.
+        // A container just says how many furnishings it holds, and names what it is counting.
         var held = h.Pieces.Count;
         var label = $"{held:N0} furnishing{(held == 1 ? "" : "s")}";
 
@@ -1717,10 +1642,7 @@ public sealed class MainWindow : Window
 
         ImGui.Separator();
 
-        // Laid out exactly as the Furnishings tab is, from the same arrangement, so the
-        // thing you are about to forget is found where you are used to seeing it.
-        // Taken first, not inside the loop header: a variable declared there belongs to
-        // the loop and is gone by the time the leftover company property is drawn below.
+        // Laid out as the Furnishings tab is, from the same arrangement.
         var sections = Sections(out var orphans);
 
         foreach (var s in sections)
@@ -1758,8 +1680,7 @@ public sealed class MainWindow : Window
         ImGui.Spacing();
         ImGui.Separator();
 
-        // Two presses. One click here used to wipe the whole index, and the only way back
-        // is a visit to every estate and a bell for every retainer.
+        // Two presses: the only way back is a visit to every estate and every retainer.
         if (!confirmForgetAll)
         {
             if (ImGui.Button("Forget everything")) confirmForgetAll = true;
@@ -1819,9 +1740,8 @@ public sealed class MainWindow : Window
     }
 
     /// <summary>
-    /// When this was recorded, and whether it was complete. Shown on every list rather
-    /// than buried in settings: the plugin is answering from memory, and a reader who does
-    /// not know how old the memory is cannot judge the answer.
+    /// When this was recorded, and whether it was complete. The plugin is answering from
+    /// memory, so every list says how old the memory is.
     /// </summary>
     private void Provenance(DateTime takenUtc, bool partial)
     {
@@ -1852,11 +1772,7 @@ public sealed class MainWindow : Window
 
     /// <summary>
     /// Rows as they should be drawn, identical ones folded together with a count.
-    ///
-    /// "Identical" means the same item, in the same spot, with the same dye and detail, in
-    /// the same place - anything that would otherwise have printed the same line twice.
-    /// The count sums quantities, so a bag holding two stacks of five reads as ten rather
-    /// than as two.
+    /// "Identical" means the same item, spot, dye and detail in the same place.
     /// </summary>
     private List<(Hit Row, int Count)> Grouped(List<Hit> rows)
     {
@@ -1904,13 +1820,8 @@ public sealed class MainWindow : Window
     private int searchEpoch;
 
     /// <summary>
-    /// A table's rows, sorted, stacked and totalled - worked out once and kept until the
+    /// A table's rows, sorted, stacked and totalled. Worked out once and kept until the
     /// index or the search changes.
-    ///
-    /// This used to be done on every frame for every open table. The Estate Hall alone is
-    /// several hundred rows, and each frame made a new object for every one of them, a
-    /// sort, and a text key per row to stack by: megabytes of throwaway memory a second
-    /// for a list that had not changed.
     /// </summary>
     private TableRows RowsFor(string id, Func<List<Hit>> build, bool showLocation)
     {
@@ -1971,20 +1882,16 @@ public sealed class MainWindow : Window
         var kept = RowsFor(id, build, showLocation);
         var shown = kept.Rows;
 
-        // A scrolling table claims the rest of the window whether it needs the room or
-        // not, which left a short list - two things in your bags - sitting above a screen
-        // of nothing. Only ask for a scroll region once there is enough to scroll; below
-        // that the table hugs its rows and the window scrolls instead.
-        //
-        // Search results are drawn the way a saved list is: a furnishing named once, a
-        // row under it for each place it is in, and every second furnishing shaded.
+        // A scrolling table claims the rest of the window whether it needs it or not, so a
+        // scroll region is only asked for once there is enough to scroll.
+        // 
+        // Search results are drawn the way a saved list is.
         var flags = showLocation
             ? ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.PadOuterX
             : ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingStretchProp;
 
-        // Search results get a button that unticks every row shown in one press. The
-        // header box can do it too, but only once everything is ticked - with some rows
-        // ticked it ticks the rest first, which is the opposite of what was wanted.
+        // Search results get a button that unticks every row shown. The header box only
+        // does that once everything is ticked.
         if (showLocation)
         {
             var anyKept = false;
@@ -2372,9 +2279,8 @@ public sealed class MainWindow : Window
     }
 
     /// <summary>
-    /// The characters, each with buttons to move it up or down. The order set here is the
-    /// order of the Furnishings tab and the sidebar, and what "Character priority" follows
-    /// by. Until something is moved, it is the logged-in character first and then by name.
+    /// The characters, each with buttons to move it up or down. Until something is moved,
+    /// the order is the logged-in character first and then by name.
     /// </summary>
     private void DrawCharacterOrder()
     {
@@ -2429,9 +2335,8 @@ public sealed class MainWindow : Window
     private const int PaletteColumns = 8;
 
     /// <summary>
-    /// The colours on offer, as 0xRRGGBB, eight to a row. A fixed set rather than a free
-    /// picker: fifty-six that all read against a dark window are easier to choose from
-    /// than sixteen million, most of which do not.
+    /// The colours on offer, as 0xRRGGBB, eight to a row. A fixed set that all read
+    /// against a dark window.
     /// </summary>
     private static readonly uint[] Palette =
     [

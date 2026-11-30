@@ -7,11 +7,7 @@ using Dalamud.Bindings.ImGui;
 namespace FindMyFurnishings;
 
 /// <summary>
-/// Draws game item icons.
-///
-/// Every texture call in the plugin goes through here. Dalamud's texture API has moved
-/// around between versions, so keeping it to one method means a signature change is one
-/// edit rather than a hunt through the UI code.
+/// Draws game item icons. Every texture call in the plugin goes through here.
 /// </summary>
 public static class Icons
 {

@@ -56,9 +56,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
     }
 
     /// <summary>
-    /// Slot 0 of the object table is always the local player. The client-state property
-    /// that used to give it was removed in Dalamud API 15, and an empty name here doubles
-    /// as "not logged in yet".
+    /// Slot 0 of the object table is always the local player. Empty means not logged in.
     /// </summary>
     internal static string LocalBareName
     {
@@ -70,11 +68,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
     }
 
     /// <summary>
-    /// The logged-in character as everything is filed: "Character Name (World)".
-    ///
-    /// HOME world, not the one being visited - a character does not become somebody else
-    /// by travelling. Falls back to the bare name for the moment the world cannot be read;
-    /// anything filed under a bare name is adopted the next time the world is known.
+    /// The logged-in character as everything is filed: "Character Name (World)", by home
+    /// world. Falls back to the bare name while the world cannot be read.
     /// </summary>
     internal static string LocalPlayerName
     {
@@ -108,12 +103,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
     private DateTime nextBagScan = DateTime.MinValue;
 
     /// <summary>
-    /// Keep re-reading the bags this often, until this moment passes.
-    ///
-    /// Storing a piece moves it from your inventory into the property, so half the change
-    /// lands in containers the housing watcher never looks at. On the ordinary ten-second
-    /// sweep that left the same piece listed in both places at once for several seconds.
-    /// A move sets this, and the two halves catch up together.
+    /// When the housing containers are next checked.
     /// </summary>
     private DateTime nextHousingCheck = DateTime.MinValue;
 
@@ -136,14 +126,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
     private long lastRawSignature;
 
     /// <summary>
-    /// A reading seen once but not yet acted on.
-    ///
-    /// The containers are not swapped atomically when a Housing window opens. For a tick
-    /// or two they hold a mixture of the property you have left and the one you are in -
-    /// which is how a Free Company hall reported 590 placed / 150 stored and then settled
-    /// at 150 / 238 a moment later. Both readings claimed to be loaded, and 590 is a legal
-    /// count for a hall, so nothing downstream could tell them apart. Waiting for the same
-    /// number twice running can.
+    /// A reading seen once but not yet acted on. The containers are not swapped in one
+    /// step when a Housing window opens, so a reading is only believed once it repeats.
     /// </summary>
     private long pendingRaw = NoReading;
 
@@ -153,16 +137,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
     private const long NoReading = long.MinValue;
 
     /// <summary>
-    /// How long the containers must hold completely still before the FIRST reading of a
-    /// visit is believed.
-    ///
-    /// One tick was not enough: a hall caught mid-swap sat at 590 placed for several ticks
-    /// before settling at 150, long enough to be written down and announced. Nothing in
-    /// the data distinguishes the wrong number from the right one, so the only usable
-    /// signal left is that the wrong one does not last.
-    ///
-    /// Paid once, on arrival. A piece moved while the window is already open still records
-    /// on the next tick, because by then the containers have long since settled.
+    /// How long the containers must hold still before the first reading of a visit is
+    /// believed. A reading caught mid-swap looks valid; the only sign is that it does not last.
     /// </summary>
     private const double FirstReadingSettle = 1.5;
 
@@ -174,12 +150,6 @@ public sealed unsafe class Plugin : IDalamudPlugin
     /// <summary>
     /// The last line said about each property or container, so the same sentence is never
     /// printed twice running.
-    ///
-    /// A backstop, not a feature. Every repeat so far has been a symptom of something else
-    /// - containers flapping between two states, a record that could not be written and so
-    /// kept looking incomplete - and each was fixed at its source. But "say it once" is a
-    /// rule that can be stated absolutely, and a wrong count said once is a far smaller
-    /// problem than a right count said four times.
     /// </summary>
     private readonly Dictionary<string, string> lastSpoken = new();
 
@@ -190,47 +160,29 @@ public sealed unsafe class Plugin : IDalamudPlugin
     private const double HintSeconds = 2.0;
 
     /// <summary>
-    /// How long to keep watching after the Housing window shuts.
-    ///
-    /// Moving a piece is a round trip to the server: the containers do not change the
-    /// instant you click, and closing the window straight afterwards used to beat the
-    /// confirmation home. The containers stay readable for a moment after the addon goes,
-    /// so the watch continues through it and picks up the change when it lands.
+    /// How long to keep watching after the Housing window shuts. A move is confirmed by
+    /// the server a moment after the click, and the containers stay readable briefly.
     /// </summary>
     private DateTime watchUntil = DateTime.MinValue;
 
     private const double GraceSeconds = 6;
 
     /// <summary>
-    /// When the current visit's first readable tick happened.
-    ///
-    /// Opening a Housing window does not fill its containers in the same frame. At a
-    /// 150ms tick we now get there first, which is why the chat used to open with
-    /// "placed furnishings NOT loaded, storeroom NOT loaded" - a line that could only
-    /// ever appear while the window was open, telling you to open it. Nothing is said
-    /// until the read is whole, or until the game has had this long to make it whole.
+    /// When the current visit's first readable tick happened. Nothing is announced until
+    /// the read is whole, or the game has had SettleSeconds to make it whole.
     /// </summary>
     private DateTime visitStartedAt = DateTime.MinValue;
 
     private const double SettleSeconds = 2.5;
 
     /// <summary>
-    /// Look again even though the containers have not moved.
-    ///
-    /// Set when a reading was put off rather than refused - a storeroom that reads empty
-    /// is only believed once it has stayed empty - because nothing else would bring the
-    /// watcher back: an unchanged property that has already been recorded is otherwise
-    /// left alone, which is how an emptied storeroom came to be never recorded at all.
+    /// Look again even though the containers have not moved. Set when a reading was put
+    /// off rather than refused.
     /// </summary>
     private bool recheck;
 
     /// <summary>
     /// The earliest a refused or deferred reading is tried again.
-    ///
-    /// A capture that returned false used to be repeated on every tick - seven full reads
-    /// a second for as long as the window stayed open, and, where the refusal spoke, the
-    /// same line in chat seven times a second. Once a second is as fast as any of the
-    /// reasons for waiting can change.
     /// </summary>
     private DateTime retryNotBefore = DateTime.MinValue;
 
@@ -241,18 +193,14 @@ public sealed unsafe class Plugin : IDalamudPlugin
     private DateTime emptyStoreSince = DateTime.MinValue;
 
     /// <summary>
-    /// How long a storeroom must go on reading empty before that is believed.
-    ///
-    /// A storeroom reports itself loaded a moment before it is filled, so one empty read
-    /// proves nothing. But that moment is short, and an empty reading that is still there
-    /// two seconds later is a storeroom somebody emptied.
+    /// How long a storeroom must go on reading empty before that is believed. It reports
+    /// itself loaded a moment before it is filled.
     /// </summary>
     private const double EmptyStoreroomSettle = 2.0;
 
     /// <summary>
     /// How long the first chat line of a visit is held back while the storeroom reads
-    /// empty. Longer than the settle above, because this one is only about what is said:
-    /// the record itself is saved straight away either way.
+    /// empty. Only what is said waits; the record is saved straight away.
     /// </summary>
     private const double EmptyStoreroomAnnounceWait = 5.0;
 
@@ -267,10 +215,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
         housing = new HousingReader(sheet, DataManager, Log);
         bags = new InventoryScanner(sheet, Log);
 
-        // Snapshots taken before version 2 read placed furniture from a table that was
-        // not scoped to the estate, so they contain the neighbours' furnishings as well
-        // as yours. There is no way to separate the two after the fact, and a list that
-        // is partly someone else's is worse than no list - so they go.
+        // Snapshots from before version 2 were not scoped to the estate and can contain the
+        // neighbours' furnishings. They cannot be separated, so they are cleared.
         if (Config.Version < 2)
         {
             var dropped = Config.Properties.Count;
@@ -283,28 +229,22 @@ public sealed unsafe class Plugin : IDalamudPlugin
                 Log.Information($"[FMF] Cleared {dropped} property snapshot(s) recorded with the " +
                                 "old, unscoped reader.");
 
-                // Said in chat, not just the log. Properties silently disappearing looks
-                // like the plugin breaking, and someone who was not told why would
-                // reasonably assume their data had been lost rather than rebuilt.
+                // Said in chat, not just the log, so nobody assumes their data was lost.
                 ChatGui.Print($"[FMF] Cleared {dropped} propert{(dropped == 1 ? "y" : "ies")} " +
                               "recorded by an older version that could pick up neighbouring " +
                               "estates. Visit each one again to rebuild it properly.");
             }
         }
 
-        // A chamber is a numbered room that is not an apartment. Anything else recorded as
-        // one was filed by the old detection, which called every unmatched property in the
-        // same ward as one of your estates a chamber. The stored type outranks everything
-        // when a record is relabelled, so it is cleared here and the address decides
-        // instead; the next visit settles it properly.
+        // A chamber is a numbered room that is not an apartment. Anything else stored as one
+        // is cleared here so the address decides, and the next visit settles it.
         foreach (var stored in Config.Properties.Values)
             if (stored.Estate == EstateType.PersonalChambers
                 && (stored.Key.Room <= 0 || stored.Key.IsApartment))
                 stored.Estate = null;
 
-        // Characters used to be recorded by name alone. A property knows which world it
-        // is on, and you can only hold property on your home world, so its owner's world
-        // can be filled in here without anybody logging in.
+        // A property knows which world it is on, and you can only hold property on your home
+        // world, so its owner's world is filled in here.
         foreach (var stored in Config.Properties.Values)
         {
             if (string.IsNullOrWhiteSpace(stored.Owner) || CharacterName.HasWorld(stored.Owner))
@@ -314,9 +254,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
         }
 
         // Bags, saddlebags and company membership carry no world of their own. Where the
-        // properties above settle a name on exactly one world, they follow it there now;
-        // a name with no property, or one found on two worlds, waits until that character
-        // next logs in and says for itself.
+        // properties settle a name on exactly one world, they follow it there.
         var worldsOf = Config.Properties.Values
             .Where(p => CharacterName.HasWorld(p.Owner))
             .GroupBy(p => CharacterName.Bare(p.Owner))
@@ -330,24 +268,19 @@ public sealed unsafe class Plugin : IDalamudPlugin
         foreach (var stored in Config.Properties.Values)
             housing.Describe(stored);
 
-        // Containers are re-filed from their id rather than waiting to be re-scanned. A
-        // retainer is only readable while it is open at a bell, so one you have not
-        // visited lately would otherwise keep whatever section it was stored with.
+        // Containers are re-filed from their id, since a retainer is only readable at a bell.
         foreach (var held in Config.Holdings.Values)
         {
             held.Section = InventoryScanner.SectionOf(held.Id);
 
-            // Bags and saddlebags carry the character's name in their id, so a record
-            // written before owners were kept can say whose it is without being re-read.
-            // A retainer cannot: it is keyed by the retainer's name, which says nothing
-            // about who hired them, so those wait until the next visit to a bell.
+            // Bags and saddlebags carry the character's name in their id. A retainer does not,
+            // and waits for the next visit to a bell.
             if (string.IsNullOrWhiteSpace(held.Owner))
                 held.Owner = InventoryScanner.OwnerFromId(held.Id);
         }
 
-        // The Free Company chest is no longer tracked. It is a shared container that
-        // anyone in the company can empty, so a record of it went stale the moment
-        // someone else moved something - and it was never this plugin's job anyway.
+        // The Free Company chest is not tracked. Any record of one from an older version is
+        // removed.
         var chests = Config.Holdings.Keys
                            .Where(k => k == "fc" || k.StartsWith("fc.", StringComparison.Ordinal))
                            .ToList();
@@ -374,10 +307,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
         PluginInterface.UiBuilder.OpenConfigUi += Toggle;
         Framework.Update += OnUpdate;
 
-        // The poll below cannot see a change that happens in the last moment before the
-        // window shuts - move an item and close immediately and the containers are gone
-        // before the next tick. The close itself is an event, so take the final reading
-        // from that instead of hoping a tick lands in time.
+        // The close itself is an event, so the final reading is taken from it. The poll
+        // cannot see a change made in the last moment before the window shuts.
         foreach (var name in HousingUi.Candidates)
             AddonLifecycle.RegisterListener(AddonEvent.PreFinalize, name, OnHousingClosed);
 
@@ -459,13 +390,9 @@ public sealed unsafe class Plugin : IDalamudPlugin
     {
         var now = DateTime.UtcNow;
 
-        // Nothing is read while the client is between areas.
-        //
-        // Working out who owns a property means calling a game function, and that function
-        // crashed the game when it was called mid-transition: walking out of a house while
-        // the watcher was running took it down. Zoning is also exactly when the containers
-        // are being swapped out from underneath us, so there is nothing worth reading here
-        // either. Everything resets, and the next property records itself afresh.
+        // Nothing is read while the client is between areas. Identifying a property calls a
+        // game function that crashed the game mid-transition, and the containers are being
+        // swapped at that moment anyway. Everything resets.
         if (Condition[ConditionFlag.BetweenAreas] || Condition[ConditionFlag.BetweenAreas51])
         {
             capturedThisSession = string.Empty;
@@ -482,18 +409,12 @@ public sealed unsafe class Plugin : IDalamudPlugin
 
         if (now >= nextHousingCheck)
         {
-            // Several times a second, not every two seconds. The check itself is now a
-            // raw walk of the containers with no snapshot built, so this is cheap, and it
-            // is the difference between a change being recorded at once and being recorded
-            // whenever the next slow tick happens to come round.
+            // Several times a second. The check is a raw walk of the containers, so it is cheap.
             nextHousingCheck = now.AddMilliseconds(150);
             WatchHousingWindow();
 
-            // The containers get the same treatment the housing window got: a raw sum
-            // costs almost nothing, so it can be taken several times a second, and the
-            // snapshot is only built on the tick something actually changed. A furnishing
-            // dropped into your bag is now recorded in well under a second rather than
-            // whenever the lazy sweep next came round.
+            // A raw sum of the containers is cheap enough to take several times a second. The
+            // snapshot is only built when it changes.
             var bagRaw = bags.RawSignature();
 
             if (bagRaw != lastBagSignature)
@@ -531,23 +452,11 @@ public sealed unsafe class Plugin : IDalamudPlugin
     }
 
     /// <summary>
-    /// Records a property while its housing window is open.
-    ///
-    /// Nothing is captured merely by walking in - the containers keep the previous
-    /// estate's contents and still claim to be loaded, which filed a Free Company hall's
-    /// 777 furnishings under its 150-item chamber. A housing window being open is the one
-    /// condition that makes them trustworthy, so it is also the moment worth acting on.
-    /// </summary>
-    /// <summary>
     /// The last reading, taken as a Housing window is torn down.
-    ///
-    /// PreFinalize, not PostFinalize: the containers are still populated while the addon
-    /// is being dismantled, and this is the only moment guaranteed to come after whatever
-    /// the player did last. Several housing addons close together, so this can fire more
-    /// than once - the contents check in CaptureHere makes the repeats free.
-    ///
-    /// The window is passed as open because it genuinely was: it is this addon closing
-    /// that brought us here, and that is the evidence the gate exists to require.
+    /// 
+    /// PreFinalize, because the containers are still populated while the addon is being
+    /// dismantled. Several housing addons close together, so this can fire more than once;
+    /// the contents check in CaptureHere makes the repeats free.
     /// </summary>
     private void OnHousingClosed(AddonEvent type, AddonArgs args)
     {
@@ -607,13 +516,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
             return;
         }
 
-        // Order matters here, and it is the whole lesson of the crash.
-        //
-        // Identifying the property calls into the game. The container walk below does not
-        // - it only reads memory the game already filled in. So the cheap one runs first
-        // and gates the expensive one: at 150ms a tick, the game function is now touched
-        // only when something has actually moved, which is rarer than the two-second poll
-        // this replaced ever was.
+        // Order matters. Identifying the property calls into the game; the container walk
+        // only reads memory. So the cheap check runs first and gates the expensive one.
         var raw = HousingReader.RawSignature(HousingReader.IsIndoors());
         var moved = raw != lastRawSignature;
 
@@ -623,11 +527,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
         // off. Worth taking, but not seven times a second.
         if (!moved && now < retryNotBefore) return;
 
-        // Seen once is not seen. Act only on a reading that is still the same reading a
-        // tick later, so a set of containers caught mid-swap is never written down or
-        // announced. This costs 150ms on a real change, which is not noticeable, and it
-        // sits above the identification call below so a property in flux is also not
-        // paying for a game function it is going to throw away.
+        // Act only on a reading that is the same a tick later, so containers caught mid-swap
+        // are never written down or announced.
         if (raw != pendingRaw)
         {
             if (pendingSince != DateTime.MinValue)
@@ -678,19 +579,11 @@ public sealed unsafe class Plugin : IDalamudPlugin
             return;
         }
 
-        // The original gate re-recorded only when the number of loaded containers ROSE,
-        // which caught the storeroom arriving late and nothing else: taking an item out of
-        // the storeroom leaves the same pages loaded, so the index went on calling it
-        // stored until the storeroom was closed and opened again. The raw comparison above
-        // replaces that.
         var first = here != capturedThisSession;
         lastRawSignature = raw;
 
-        // Only treat the property as announced once a reading has actually stored. The
-        // first read after a window opens often lands before the containers have filled;
-        // marking it done there meant the successful read a moment later counted as a
-        // repeat and said nothing - which is why "Confirm each recording in chat" could
-        // be ticked and stay silent.
+        // The property only counts as announced once a reading has stored. The first read
+        // after a window opens often lands before the containers have filled.
         var settled = visitStartedAt != DateTime.MinValue &&
                       now - visitStartedAt >= TimeSpan.FromSeconds(SettleSeconds);
 
@@ -706,16 +599,11 @@ public sealed unsafe class Plugin : IDalamudPlugin
     }
 
     /// <summary>
-    /// What this kind of property can actually hold, where that is less than its
-    /// containers can.
-    ///
-    /// A tripwire, not an inventory limit. The housing containers are shared: a Free
-    /// Company hall fills twelve fifty-slot pages, and standing in its 150-item chamber
-    /// reads those same pages and gets the hall's furniture. A count that cannot be true
-    /// for this property means the data is not this property's.
-    ///
-    /// Null means no useful cap - the containers themselves are the bound, so a hall at
-    /// 591/600 is simply a full hall and must not be refused.
+    /// What this kind of property can hold, where that is less than its containers can.
+    /// 
+    /// A tripwire, not an inventory limit. The housing containers are shared, so a chamber
+    /// can read its hall's furniture. A count that cannot be true for this property means
+    /// the data is not this property's.
     /// </summary>
     private static (int Placed, int Stored) Limits(PropertySnapshot snap) => snap.Estate switch
     {
@@ -723,19 +611,13 @@ public sealed unsafe class Plugin : IDalamudPlugin
         EstateType.ApartmentRoom or EstateType.ApartmentBuilding
             => (RoomLimits.Slots, RoomLimits.Slots),
 
-        // No ceiling on an estate. There used to be one - the largest house's 600 indoors
-        // and 80 in the yard - and it would have refused every recording of a house whose
-        // storage the game later enlarged, calling the owner's own furniture "another
-        // estate's contents". An estate reads all of its containers, so their size is
-        // already the limit, and it moves when the game's does.
+        // No ceiling on an estate. It reads all of its containers, so their size is the limit.
         _ => (int.MaxValue, int.MaxValue),
     };
 
     /// <summary>
-    /// Stores a snapshot, carrying forward any name you gave the property.
-    ///
-    /// Re-capture replaces the whole record, so without this a rename would be quietly
-    /// undone by the next visit.
+    /// Stores a snapshot, carrying forward the name you gave the property and anything
+    /// resolved on an earlier visit.
     /// </summary>
     private void Save(PropertySnapshot snap)
     {
@@ -760,29 +642,22 @@ public sealed unsafe class Plugin : IDalamudPlugin
 
     /// <param name="announce">
     /// Whether an automatic capture may say so in chat. False for the repeated reads taken
-    /// while a Housing window sits open: the index still updates on every change, but a
-    /// line per item moved while decorating is noise nobody wants.
+    /// while a Housing window sits open.
     /// </param>
     /// <param name="settled">
-    /// False while the game may still be filling the containers for a window that has only
-    /// just opened. A half-read taken in that window is saved but not announced, and not
-    /// counted as this visit's reading, so the whole one a moment later is the one that
-    /// speaks.
+    /// False while the game may still be filling the containers. A half-read taken then is
+    /// saved but not announced.
     /// </param>
     private bool CaptureHere(bool manual, bool announce, bool? windowIsOpen = null,
                              bool settled = true)
     {
-        // The containers are only trustworthy for this property once the game has opened a
-        // housing window for it - reading them in a Free Company chamber otherwise
-        // returned the hall's furnishings. It doubles as the access test, since the game
-        // opens one only where you may edit.
+        // The containers are only trustworthy for this property while the game has a housing
+        // window open for it. It doubles as the access test: the game opens one only where
+        // you may edit.
         var windowOpen = windowIsOpen ?? HousingUi.IsOpen(GameGui, out _);
 
-        // A shared estate is somebody else's. Off by default, and walking into one then
-        // also clears anything recorded about it before that rule existed.
-        //
-        // First, because the general check below refuses a shared estate too and returns -
-        // sitting after it, this never ran and those old records were never cleared.
+        // A guest estate is somebody else's. With recording off, walking into one also clears
+        // anything recorded about it earlier. Checked first, before the general test below.
         if (!Config.RecordSharedEstates && HousingReader.IsSharedEstate())
         {
             var id = HousingReader.CurrentKeyId(windowOpen);
@@ -833,12 +708,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
         if (!Config.RecordCompanyEstates && snap.Estate == EstateType.FreeCompanyEstate)
             return false;
 
-        // The storeroom reports itself loaded a moment before it is filled, so a read can
-        // land on an empty one and look like an emptied one. One empty read is therefore
-        // not believed - but one that is still empty a couple of seconds later is. This
-        // used to refuse every time, on the theory that a later read would "record its
-        // zero honestly"; no later read was ever treated differently, so taking the last
-        // thing out of a storeroom left the index listing the old contents for good.
+        // The storeroom reports itself loaded a moment before it is filled. One empty read is
+        // not believed; one that is still empty a couple of seconds later is.
         var readsEmptied = Config.Properties.TryGetValue(snap.Key.Id, out var before)
             && snap.StoreroomLoaded && before.StoreroomLoaded
             && snap.Pieces.Count(x => !SpotNames.IsPlaced(x.Where)) == 0
@@ -877,10 +748,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
         if (Config.Properties.TryGetValue(snap.Key.Id, out var had)
             && !snap.PlacedLoaded && had.PlacedLoaded)
         {
-            // Only when you asked. Automatically, this is simply the first read landing
-            // before the containers have finished filling - outdoors especially - and the
-            // next tick picks them up a moment later. Saying it out loud made a routine
-            // wait look like a failure.
+            // Said only when asked for. Automatically, this is the first read landing before the
+            // containers have filled, and the next tick picks them up.
             Log.Debug($"[FMF] {snap.Address}: placed containers not loaded yet; keeping the " +
                       "existing record.");
 
@@ -918,40 +787,27 @@ public sealed unsafe class Plugin : IDalamudPlugin
             return false;
         }
 
-        // Nothing has moved since the last read, so there is nothing to WRITE. This is
-        // what makes a read per tick cheap enough to do while the window is open.
-        //
-        // Deliberately not a reason to stay quiet, though. Walking into a property you
-        // have not touched since your last visit is the ordinary case, and skipping the
-        // confirmation there meant "Confirm each recording in chat" looked broken: the
-        // Free Company chest spoke because a piece had moved, and the estate beside it
-        // said nothing because nothing had.
+        // Nothing has moved since the last read, so there is nothing to write. The visit is
+        // still confirmed in chat.
         Config.Properties.TryGetValue(snap.Key.Id, out var existing);
 
         var unchanged = !manual && existing != null && Signature(existing) == Signature(snap);
 
-        // Either half arriving turns a part-record into a whole one. That is worth saying
-        // even though it is not the first read of the visit - it is the moment the "NOT
-        // loaded" warning stops being true, and staying silent about it left you watching
-        // a window and wondering whether anything had happened.
+        // Either half arriving turns a part-record into a whole one, which is worth saying
+        // even though it is not the first read of the visit.
         var completed = existing != null &&
                         ((!existing.PlacedLoaded && snap.PlacedLoaded) ||
                          (!existing.StoreroomLoaded && snap.StoreroomLoaded));
 
         if (!unchanged) Save(snap);
 
-        // Saved, but not spoken for and not this visit's reading yet. Returning false here
-        // leaves the watcher looking, so the tick that completes the read is the one that
-        // reports it - which is why you no longer get a "NOT loaded" line a half-second
-        // before the real count.
+        // Saved, but not this visit's reading yet. Returning false leaves the watcher
+        // looking, so the tick that completes the read is the one that reports it.
         var whole = snap.PlacedLoaded && snap.StoreroomLoaded;
         if (!manual && !whole && !settled) return false;
 
-        // A storeroom reports itself loaded a moment before its items arrive, so the
-        // first reading of a visit can truthfully say "0 stored" and be wrong two seconds
-        // later - and both lines were being printed. The first announcement of a visit
-        // now waits while the storeroom reads empty, long enough for it to fill. One that
-        // is still empty after that really is empty, and is said then.
+        // The first announcement of a visit waits while the storeroom reads empty, long
+        // enough for it to fill. One still empty after that really is empty.
         if (!manual && announce && snap.StoreroomLoaded && stored == 0
             && visitStartedAt != DateTime.MinValue
             && (DateTime.UtcNow - visitStartedAt).TotalSeconds < EmptyStoreroomAnnounceWait)
@@ -970,9 +826,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
     }
 
     /// <summary>
-    /// What a property is called in the chat confirmation. An owned estate gets its
-    /// address there - "Private Estate (Owned - Mist, Ward 1, Plot 1)" - because a line in
-    /// chat stands alone. In the window it sits under its character and needs none.
+    /// What a property is called in the chat confirmation. An owned estate gets its address
+    /// there, because a line in chat stands alone.
     /// </summary>
     private static string ChatName(PropertySnapshot snap)
     {
@@ -987,10 +842,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
     }
 
     /// <summary>
-    /// A cheap value that changes when a property's contents do.
-    ///
-    /// Order-independent, because the game does not promise to hand the slots back in the
-    /// same order twice and a reshuffle is not a change worth rewriting the record for.
+    /// A cheap value that changes when a property's contents do. Order-independent: the
+    /// game does not hand the slots back in the same order twice.
     /// </summary>
     private static long Signature(PropertySnapshot snap) => Signature(snap.Pieces);
 
@@ -1006,20 +859,9 @@ public sealed unsafe class Plugin : IDalamudPlugin
 
     private void ScanBags(bool force) => ScanBags(force, announce: true);
 
-    /// <param name="announce">
-    /// False for the rapid re-reads taken just after a piece moved. Those are the same
-    /// containers being watched settle, not news.
-    /// </param>
     /// <summary>
-    /// Files this character's retainers under their name.
-    ///
-    /// A retainer is stored under the RETAINER's name, which says nothing about who hired
-    /// them - so records written before owners were kept sat under "Unknown", and would
-    /// have stayed there until each was next opened at a bell. The game knows the answer
-    /// without anyone travelling: the retainer list belongs to the logged-in character, so
-    /// every name on it is theirs.
-    ///
-    /// Once per character per session; the list does not change while you play.
+    /// Files this character's retainers under their name. The retainer list belongs to the
+    /// logged-in character, so every name on it is theirs. Once per character per session.
     /// </summary>
     private void ClaimRetainers(string who)
     {
@@ -1033,9 +875,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
             var changed = false;
             var count = manager->GetRetainerCount();
 
-            // The list is empty until the game has sent it, which is not at login. Marking
-            // the character done on an empty list meant the one attempt of the session was
-            // spent before there was anything to read.
+            // The list is empty until the game has sent it, which is not at login. Wait for it
+            // before marking the character done.
             if (count == 0) return;
             claimedRetainersFor = who;
 
@@ -1072,13 +913,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
     private string claimedRetainersFor = string.Empty;
 
     /// <summary>
-    /// Moves everything recorded under a bare name to that name with its world.
-    ///
-    /// Records made before worlds were kept say only "Character Name". When a character of
-    /// that name is identified - by a property's world, or by logging in - those records
-    /// become theirs. If two characters share the name, whichever is identified first
-    /// takes what was already merged under it; there is nothing left in the old records to
-    /// say which of them it was, and from then on the two are kept apart.
+    /// Moves everything recorded under a bare name to that name with its world, once the
+    /// world is known.
     /// </summary>
     private void AdoptBareRecords(string bare, string label, bool save)
     {
@@ -1158,11 +994,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
     }
 
     /// <summary>
-    /// What was recorded, said in full.
-    ///
-    /// A bare total cannot be checked against anything. Naming both counts lets you hold
-    /// the message up against the game's own placed and stored figures, which is how the
-    /// Free Company chamber reading the hall's furniture was caught.
+    /// What was recorded, with both counts, so the message can be checked against the
+    /// game's own placed and stored figures.
     /// </summary>
     private static string Describe(PropertySnapshot snap)
     {
@@ -1192,11 +1025,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
     }
 
     /// <summary>
-    /// Stores a container snapshot, and says so when its contents actually changed.
-    ///
-    /// Containers are rescanned every few seconds, so announcing every scan would be
-    /// constant noise. Announcing only a change means opening a retainer confirms itself
-    /// and then goes quiet, which is the only moment the confirmation is worth anything.
+    /// Stores a container snapshot, and says so when its contents changed. Containers are
+    /// rescanned every few seconds, so only a change is announced.
     /// </summary>
     private void Store(HoldingSnapshot? snap, bool announce = true)
     {
@@ -1207,12 +1037,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
 
         if (!changed)
         {
-            // Nothing moved, so there is nothing to write. This used to save regardless -
-            // four full serialisations of the entire index every ten seconds, for ever,
-            // whether or not the window was even open. Each one builds a multi-megabyte
-            // string, and strings that size go on the large object heap, which is not
-            // compacted and only swept on a generation-two collection. That is where a
-            // tester's several hundred megabytes went.
+            // Nothing moved, so nothing is written. Saving serialises the whole index.
             had!.TakenUtc = snap.TakenUtc;
             return;
         }
@@ -1231,9 +1056,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
     }
 
     /// <summary>
-    /// Prints a line, unless it is word for word the last line printed about this same
-    /// thing. A command you typed always answers, because silence in reply to a command
-    /// is indistinguishable from the command not working.
+    /// Prints a line, unless it is word for word the last line printed about the same
+    /// thing. A typed command always answers.
     /// </summary>
     private void Say(string key, string subject, string line, bool force)
     {
@@ -1314,12 +1138,7 @@ public sealed unsafe class Plugin : IDalamudPlugin
         var inv = InventoryManager.Instance();
         if (inv != null)
         {
-            // Every housing container, not a hand-picked four.
-            //
-            // The outdoor storeroom is not turning up where it is expected, and a list of
-            // the containers we already believed in cannot show us one we do not. This
-            // walks the whole enum, so whichever container actually holds the yard's
-            // storage will appear here with a plausible number of items in it.
+            // Every housing container, by walking the whole enum.
             var quiet = new List<string>();
 
             foreach (var t in Enum.GetValues<InventoryType>())

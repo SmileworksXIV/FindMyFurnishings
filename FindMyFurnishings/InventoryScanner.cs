@@ -6,10 +6,8 @@ using FFXIVClientStructs.FFXIV.Client.Game;
 namespace FindMyFurnishings;
 
 /// <summary>
-/// Furnishings you own but have not placed: in your bags, your saddlebag, or a retainer's.
-///
-/// Only furnishing items are recorded. This is a furniture index, and a complete dump of
-/// a container belongs in a different plugin.
+/// Furnishings you own but have not placed: in your bags, your saddlebag, or a
+/// retainer's. Only furnishing items are recorded.
 /// </summary>
 public sealed unsafe class InventoryScanner
 {
@@ -26,9 +24,8 @@ public sealed unsafe class InventoryScanner
     ];
 
     /// <summary>
-    /// A retainer's bags. Only readable while that retainer is open at a bell - the client
-    /// holds one retainer's inventory at a time, so this is the same visit-based deal as
-    /// housing: whichever retainer you last opened is the one that got recorded.
+    /// A retainer's bags. Only readable while that retainer is open at a bell; the client
+    /// holds one retainer's inventory at a time.
     /// </summary>
     private static readonly InventoryType[] RetainerBags =
     [
@@ -48,11 +45,8 @@ public sealed unsafe class InventoryScanner
     }
 
     /// <summary>
-    /// The character named in a container's id, where there is one.
-    ///
-    /// "bags.Character Name" and "saddle.Character Name" carry it. "retainer.Retainer Name" does not
-    /// - a retainer's id is the retainer's own name. Empty for those, which is the honest
-    /// answer rather than a guess.
+    /// The character named in a container's id. Bags and saddlebags carry it; a retainer's
+    /// id is the retainer's own name, so this is empty for those.
     /// </summary>
     public static string OwnerFromId(string id)
     {
@@ -64,12 +58,8 @@ public sealed unsafe class InventoryScanner
     }
 
     /// <summary>
-    /// Which section a container belongs to, derived from its id.
-    ///
-    /// Derived rather than stored, because a container's section is only written when it
-    /// is re-scanned - and a retainer is only readable while it is open at a bell. Without
-    /// this, retainers you had not visited since the Retainers section existed would sit
-    /// in the wrong place indefinitely.
+    /// Which section a container belongs to, derived from its id so that a retainer not
+    /// opened lately is still filed correctly.
     /// </summary>
     public static Section SectionOf(string id) =>
         id.StartsWith("retainer.", StringComparison.Ordinal) ? Section.Retainers
@@ -126,18 +116,14 @@ public sealed unsafe class InventoryScanner
     }
 
     /// <summary>
-    /// The key a retainer is stored under: its name and whose it is.
-    ///
-    /// Its name alone was the key, and retainer names are only unique within a world. Two
-    /// characters on different worlds with a retainer of the same name shared one record,
-    /// each visit to a bell replacing what the other had left.
+    /// The key a retainer is stored under: its name and whose it is. Retainer names are
+    /// only unique within a world.
     /// </summary>
     public static string RetainerId(string name, string owner) => $"retainer.{name}@{owner}";
 
     /// <summary>
-    /// True when a retainer is open but its bags are not believed yet, so nothing was read.
-    /// The caller looks again shortly instead of waiting for the next slow sweep - by
-    /// which time the retainer had often been closed, and was never recorded at all.
+    /// True when a retainer is open but its bags are not believed yet, so nothing was
+    /// read. The caller looks again shortly.
     /// </summary>
     public bool RetainerPending { get; private set; }
 
@@ -171,18 +157,12 @@ public sealed unsafe class InventoryScanner
 
     /// <summary>
     /// Whether the retainer bags on the client are this retainer's yet.
-    ///
-    /// The client holds one retainer's bags at a time and does not clear them between
-    /// retainers. Open a second one straight after the first and, until the server has
-    /// answered, the game names the new retainer while the bags still hold the old one's
-    /// things - which is how one retainer's furnishings were briefly filed under another.
-    ///
-    /// The retainer list carries each retainer's item count, so the bags are believed once
-    /// they hold that many. The count is only used for this first look: it is not kept up
-    /// to date while you move things in and out, so once a retainer's bags have been
-    /// accepted they are trusted until a different retainer is opened. And if the two
-    /// numbers never agree, the bags are taken as they stand after a few seconds - late is
-    /// better than never recording a retainer at all.
+    /// 
+    /// The client does not clear them between retainers, so for a moment the game names
+    /// the new retainer while the bags hold the old one's things. The retainer list
+    /// carries an item count, and the bags are believed once they hold that many, or
+    /// after a few seconds if the two never agree. Once accepted they are trusted until a
+    /// different retainer is opened.
     /// </summary>
     private bool BagsBelongTo(ulong retainerId, int expectedItems, string name)
     {
@@ -246,17 +226,12 @@ public sealed unsafe class InventoryScanner
     }
 
     /// <summary>
-    /// Reads a set of container pages.
-    ///
-    /// Returns null when NOTHING loaded - there is a real difference between "the chest is
-    /// empty of furniture" and "the chest has never been opened this session", and only
-    /// the first is worth writing into the index. A partial read is kept but flagged.
+    /// Reads a set of container pages. Null when nothing loaded; a partial read is kept
+    /// but flagged.
     /// </summary>
     /// <param name="trustEmpty">
-    /// Whether a reading with nothing in it can be believed. IsLoaded is not enough on its
-    /// own for the shared containers: they advertise themselves before the server has sent
-    /// their contents, so a read taken too early is indistinguishable from an empty one.
-    /// When this is false, an empty result is discarded rather than written.
+    /// Whether a reading with nothing in it can be believed. Some containers report
+    /// themselves loaded before the server has sent their contents.
     /// </param>
     private HoldingSnapshot? Read(string id, string display, InventoryType[] pages,
                                   Spot spot, string pageLabel,
@@ -322,12 +297,8 @@ public sealed unsafe class InventoryScanner
     }
 
     /// <summary>
-    /// A cheap number that changes when any watched container does.
-    ///
-    /// No sheet lookups, no snapshot, no allocation - just a walk of the slots. That is
-    /// what makes it affordable several times a second, which is in turn what makes a
-    /// furnishing landing in your bag show up at once instead of whenever the next lazy
-    /// sweep came round.
+    /// A cheap number that changes when any watched container does. A walk of the slots
+    /// with no lookups, so it is affordable several times a second.
     /// </summary>
     public long RawSignature()
     {

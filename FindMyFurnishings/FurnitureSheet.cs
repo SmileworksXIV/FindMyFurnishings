@@ -6,18 +6,11 @@ using Lumina.Excel.Sheets;
 namespace FindMyFurnishings;
 
 /// <summary>
-/// Turns the game's furnishing identifiers into names you can read and search.
-///
-/// Placed furniture does NOT carry an item id. HousingFurniture.Id is an index into the
-/// HousingFurniture sheet, and which half of that sheet depends on where the piece sits:
-///
-///     indoors   ->  HousingFurniture row (0x20000 | Id)
-///     outdoors  ->  HousingFurniture row (0x30000 | Id)
-///
-/// That row then points at the real Item row, which is where the name and icon live.
-/// Both tables are walked once at load and cached, rather than looked up per row: the
-/// sheets are small, and an index rebuilt on every search would be the slow part of
-/// searching.
+/// Turns the game's furnishing identifiers into names and icons.
+/// 
+/// A placed piece carries an index into the HousingFurniture sheet, not an item id:
+/// row (0x20000 | Id) indoors, (0x30000 | Id) outdoors. That row points at the Item row.
+/// Both tables are walked once at load and cached.
 /// </summary>
 public sealed class FurnitureSheet
 {
@@ -91,9 +84,8 @@ public sealed class FurnitureSheet
     }
 
     /// <summary>
-    /// The item id behind a placed piece. <paramref name="indoors"/> picks which half of
-    /// the HousingFurniture sheet the id addresses - the same raw number means different
-    /// furniture inside and out.
+    /// The item id behind a placed piece. The same raw number means different furniture
+    /// indoors and out.
     /// </summary>
     public uint ItemIdForPlaced(uint furnitureId, bool indoors)
     {

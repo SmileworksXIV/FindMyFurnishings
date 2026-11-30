@@ -5,9 +5,7 @@ using FFXIVClientStructs.FFXIV.Client.Game;
 namespace FindMyFurnishings;
 
 /// <summary>
-/// Top-level grouping in the Furnishings list. Stored per entry rather than worked out on the
-/// fly, because the game does not tell us whether a plot is a personal estate or a Free
-/// Company house - so the automatic guess has to be correctable and has to stick.
+/// Top-level grouping of an entry. Stored per entry.
 /// </summary>
 public enum Section
 {
@@ -114,11 +112,8 @@ public sealed class PropertyKey
 }
 
 /// <summary>
-/// Everything one property held the last time it was looked at.
-///
-/// A snapshot is explicitly dated and the UI always shows that date. The game only holds
-/// furnishing data for the property you are standing in, so every answer this plugin gives
-/// about somewhere else is a memory - presenting it as current would be a lie.
+/// Everything one property held the last time it was looked at. Dated, because the
+/// game only holds furnishing data for the property you are standing in.
 /// </summary>
 public sealed class PropertySnapshot
 {
@@ -128,9 +123,7 @@ public sealed class PropertySnapshot
     public string DisplayName { get; set; } = string.Empty;
 
     /// <summary>
-    /// The full address, always shown under the name. Several properties can share a
-    /// friendly name - two apartments are both "Apartment" - and this is what tells you
-    /// which one you are actually looking at.
+    /// The full address. Several properties can share a name, and this tells them apart.
     /// </summary>
     public string Address { get; set; } = string.Empty;
 
@@ -162,27 +155,14 @@ public sealed class PropertySnapshot
     public string CustomName { get; set; } = string.Empty;
 
     /// <summary>
-    /// The character who recorded this, for the places that are per-character.
-    ///
-    /// Two characters in one Free Company each have a chamber, and may each have an
-    /// apartment. They are separate properties with separate contents, but the game calls
-    /// them all "Apartment" and "Free Company Chamber", so a list of them was identical
-    /// rows. The address underneath did tell them apart; a room number is not something
-    /// anyone reads as a person.
-    ///
-    /// Stored rather than read live, because relabelling runs at startup across every
-    /// property at once - using whoever is logged in at that moment would stamp their name
-    /// onto everybody else's rooms.
+    /// The character who recorded this. Stored, because relabelling runs at startup across
+    /// every property and must not use whoever is logged in then.
     /// </summary>
     public string Owner { get; set; } = string.Empty;
 
     /// <summary>
-    /// The Free Company this belongs to, for company property.
-    ///
-    /// An alt in a different company has a different hall, yard and chest, and the game
-    /// names none of them after the company. Stored at capture time for the same reason
-    /// as <see cref="Owner"/>: read live, it would be whichever company the character
-    /// logged in at relabelling time happens to belong to.
+    /// The Free Company this belongs to, for company property. Stored at capture time for
+    /// the same reason as <see cref="Owner"/>.
     /// </summary>
     public string FreeCompany { get; set; } = string.Empty;
 
@@ -199,11 +179,8 @@ public sealed class PropertySnapshot
     public int StoreroomPagesLoaded { get; set; }
 
     /// <summary>
-    /// Whether the estate's placed-furniture containers had loaded.
-    ///
-    /// Indoors they often have not until the housing menu is opened, and the difference
-    /// matters: a snapshot missing its storeroom is incomplete, while one missing its
-    /// placed furniture is empty of the very thing you came to look at.
+    /// Whether the placed-furniture containers had loaded. A snapshot without them is
+    /// missing the furniture itself, not merely incomplete.
     /// </summary>
     public bool PlacedLoaded { get; set; }
 
@@ -211,14 +188,8 @@ public sealed class PropertySnapshot
     public bool StoreroomLoaded { get; set; }
 
     /// <summary>
-    /// How many furnishings this property's containers have room for, placed and stored.
-    ///
-    /// Counted from the containers themselves rather than from a table of estate sizes.
-    /// The game hands over each page with its own slot count, so summing the pages this
-    /// property is actually allowed gives a number nobody had to look up and that cannot
-    /// drift when Square Enix changes a limit. Zero means the pages had not loaded when
-    /// this was taken, and the UI then shows the bare count rather than inventing a
-    /// denominator.
+    /// How many furnishings this property's containers have room for, counted from the
+    /// containers themselves. Zero means the pages had not loaded.
     /// </summary>
     public int PlacedCapacity { get; set; }
 
@@ -231,23 +202,18 @@ public sealed class PropertySnapshot
     public bool Partial { get; set; }
 }
 
-/// <summary>A non-housing container: your bags, saddlebag, or the FC chest.</summary>
+/// <summary>A non-housing container: your bags, saddlebag, or a retainer.</summary>
 public sealed class HoldingSnapshot
 {
     public string Id { get; set; } = string.Empty;
 
     /// <summary>
-    /// The character this belongs to.
-    ///
-    /// Not derivable from the id for every container: bags and saddlebags carry the
-    /// character's name, but a retainer is keyed by the RETAINER's name and says nothing
-    /// about who hired them. Recorded at read time instead, where the answer is known.
-    /// Empty on anything stored before this existed, which files it under Unknown until
-    /// its next read.
+    /// The character this belongs to. Recorded at read time, because a retainer's id does
+    /// not say who hired them.
     /// </summary>
     public string Owner { get; set; } = string.Empty;
 
-    /// <summary>The company this belongs to, for the Free Company chest.</summary>
+    /// <summary>Unused. Kept so older config files still load.</summary>
     public string FreeCompany { get; set; } = string.Empty;
 
     public string DisplayName { get; set; } = string.Empty;
@@ -259,14 +225,10 @@ public sealed class HoldingSnapshot
 
 /// <summary>
 /// How a character is written down: "Character Name (World)".
-///
-/// A name alone is not a character. The same name can exist on every world, and plenty of
-/// players keep an alt of the same name on another one - recorded by name only, the two
-/// shared a section, and one's bags overwrote the other's. The home world is part of who
-/// they are, so it is part of the text everything is filed under.
-///
-/// Character names cannot contain brackets, which is what makes the world safe to append
-/// and to take off again.
+/// 
+/// The same name can exist on every world, so the home world is part of what
+/// everything is filed under. Character names cannot contain brackets, which makes the
+/// world safe to append and to take off again.
 /// </summary>
 public static class CharacterName
 {
@@ -306,18 +268,12 @@ public static class CharacterName
 }
 
 /// <summary>
-/// The one housing limit the plugin has to be told, because the game will not say.
-///
-/// A house reads every container it has, so its size is whatever the game hands over and
-/// grows by itself if the game's does. Private Chambers and apartments cannot work that
-/// way: they share their containers with whatever estate was loaded before them, and the
-/// pages past their own allowance still hold that estate's furniture - reading them all
-/// once filed a hall's storeroom under a chamber. So the plugin has to know where a room's
-/// share ends, and nothing it can read gives that number.
-///
-/// It is written here once and used everywhere, for placed items and for storage alike.
-/// If a patch raises what a chamber or an apartment holds, this is the only line to
-/// change - and until it is changed, anything past the old figure is not recorded.
+/// The one housing limit the plugin has to be told.
+/// 
+/// Private Chambers and apartments share their containers with whatever estate was
+/// loaded before them, and the pages past their own allowance hold that estate's
+/// furniture. Nothing readable says where a room's share ends. If a patch raises what
+/// a chamber or apartment holds, this is the only line to change.
 /// </summary>
 public static class RoomLimits
 {
@@ -326,9 +282,8 @@ public static class RoomLimits
 
 /// <summary>One row in the search results: a piece plus where it was found.</summary>
 /// <param name="Source">
-/// Which snapshot the piece came from - "p:" plus a property's id, or "h:" plus a
-/// container's. The name on screen can be changed by hand; this cannot, so it is what a
-/// remembered line is tied to.
+/// Which snapshot the piece came from: "p:" plus a property's id, or "h:" plus a
+/// container's. A remembered line is tied to this, not to the name on screen.
 /// </param>
 public sealed record Hit(string Source, string Location, DateTime TakenUtc, bool Partial, Piece Piece,
                          PlaceKind Kind = PlaceKind.Carried, string Owner = "");
