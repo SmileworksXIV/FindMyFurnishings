@@ -123,6 +123,9 @@ public sealed unsafe class Plugin : IDalamudPlugin
     /// </summary>
     private long lastBagSignature;
 
+    /// <summary>The retainer that was open at the last check, or 0.</summary>
+    private ulong lastRetainerId;
+
     /// <summary>The property recorded while the current housing window has been open.</summary>
     private string capturedThisSession = string.Empty;
 
@@ -498,6 +501,17 @@ public sealed unsafe class Plugin : IDalamudPlugin
                 lastBagSignature = bagRaw;
                 nextBagScan = DateTime.MinValue;
             }
+
+            // A different retainer being opened is a reason to look in its own right. The
+            // check above only fires when the bags' contents change, and two retainers
+            // holding the same things - two empty ones, most often - look identical to it.
+            var retainerNow = InventoryScanner.ActiveRetainerId();
+
+            if (retainerNow != lastRetainerId)
+            {
+                lastRetainerId = retainerNow;
+                if (retainerNow != 0) nextBagScan = DateTime.MinValue;
+            }
         }
 
         if (now >= nextBagScan)
@@ -508,6 +522,11 @@ public sealed unsafe class Plugin : IDalamudPlugin
             nextBagScan = now.AddSeconds(10);
 
             ScanBags(force: false, announce: true);
+
+            // A retainer that was open but not readable yet is looked at again in half a
+            // second, not ten. Left to the slow sweep, one opened and closed in a few
+            // seconds was never recorded and never confirmed in chat.
+            if (bags.RetainerPending) nextBagScan = now.AddSeconds(0.5);
         }
     }
 

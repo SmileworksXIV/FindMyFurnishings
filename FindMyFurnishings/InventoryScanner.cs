@@ -89,6 +89,8 @@ public sealed unsafe class InventoryScanner
     /// </summary>
     public HoldingSnapshot? Retainer(string owner)
     {
+        RetainerPending = false;
+
         try
         {
             var m = RetainerManager.Instance();
@@ -105,7 +107,11 @@ public sealed unsafe class InventoryScanner
             var name = r->NameString;
             if (string.IsNullOrEmpty(name)) return null;
 
-            if (!BagsBelongTo(r->RetainerId, r->ItemCount, name)) return null;
+            if (!BagsBelongTo(r->RetainerId, r->ItemCount, name))
+            {
+                RetainerPending = true;
+                return null;
+            }
 
             // A retainer is only reachable with its window up, so an empty read here is a
             // real empty read.
@@ -127,6 +133,28 @@ public sealed unsafe class InventoryScanner
     /// each visit to a bell replacing what the other had left.
     /// </summary>
     public static string RetainerId(string name, string owner) => $"retainer.{name}@{owner}";
+
+    /// <summary>
+    /// True when a retainer is open but its bags are not believed yet, so nothing was read.
+    /// The caller looks again shortly instead of waiting for the next slow sweep - by
+    /// which time the retainer had often been closed, and was never recorded at all.
+    /// </summary>
+    public bool RetainerPending { get; private set; }
+
+    /// <summary>The open retainer's id, or 0 when none is open.</summary>
+    public static ulong ActiveRetainerId()
+    {
+        try
+        {
+            var m = RetainerManager.Instance();
+            var r = m == null ? null : m->GetActiveRetainer();
+            return r == null ? 0 : r->RetainerId;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
 
     /// <summary>The retainer whose bags have been confirmed as their own this visit.</summary>
     private ulong trustedRetainer;
