@@ -130,6 +130,25 @@ public sealed class MainWindow : Window
             Line("holding", h.Id, h.Owner, Searchable(h), h.Pieces);
     }
 
+    /// <summary>Set once the window has been drawn for the first time this session.</summary>
+    private bool firstDrawDone;
+
+    /// <summary>
+    /// True until a single furnishing has been recorded anywhere. Bags are scanned at
+    /// login and can be on record with nothing in them, so it is pieces that are counted,
+    /// not places.
+    /// </summary>
+    private bool NothingRecorded()
+    {
+        foreach (var p in Cfg.Properties.Values)
+            if (p.Pieces.Count > 0) return false;
+
+        foreach (var h in Cfg.Holdings.Values)
+            if (h.Pieces.Count > 0) return false;
+
+        return true;
+    }
+
     public void SearchFor(string text)
     {
         search = text.Length > 100 ? text[..100] : text;
@@ -144,6 +163,20 @@ public sealed class MainWindow : Window
             // Only on the frame it was asked for: left set, the tab would snap back to
             // Search every time another one was clicked.
             var searchFlags = selectSearch ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
+
+            // A fresh install has nothing to search, so the first time the window is drawn
+            // it opens on Support, where the steps for recording are. Once any furnishing
+            // has been recorded this never applies again and Search comes first as usual.
+            // A search typed as a command still wins.
+            var supportFlags = ImGuiTabItemFlags.None;
+
+            if (!firstDrawDone)
+            {
+                firstDrawDone = true;
+
+                if (!selectSearch && NothingRecorded()) supportFlags = ImGuiTabItemFlags.SetSelected;
+            }
+
             selectSearch = false;
 
             if (ImGui.BeginTabItem("Search", searchFlags)) { DrawSearch(); ImGui.EndTabItem(); }
@@ -151,7 +184,7 @@ public sealed class MainWindow : Window
             if (ImGui.BeginTabItem("Saved Lists")) { DrawSavedLists(); ImGui.EndTabItem(); }
             if (ImGui.BeginTabItem("Settings")) { DrawSettings(); ImGui.EndTabItem(); }
             if (ImGui.BeginTabItem("Removal")) { DrawRemoval(); ImGui.EndTabItem(); }
-            if (ImGui.BeginTabItem("Support")) { DrawHelp(); ImGui.EndTabItem(); }
+            if (ImGui.BeginTabItem("Support", supportFlags)) { DrawHelp(); ImGui.EndTabItem(); }
             ImGui.EndTabBar();
         }
 
