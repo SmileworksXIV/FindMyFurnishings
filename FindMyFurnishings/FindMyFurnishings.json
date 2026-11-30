@@ -6,6 +6,7 @@
   "Description": "Keeps a searchable index of all furnishing items across all character inventories and estates that you have house editing privileges to.",
   "ApplicableVersion": "any",
   "RepoUrl": "https://github.com/SmileworksXIV/FindMyFurnishings",
+  "IconUrl": "https://raw.githubusercontent.com/SmileworksXIV/FindMyFurnishings/main/FindMyFurnishings/images/icon.png",
   "DalamudApiLevel": 15,
   "Tags": [
     "housing",
