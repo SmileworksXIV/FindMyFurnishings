@@ -1,0 +1,29 @@
+[
+  {
+    "Author": "Smileworks",
+    "Name": "Find My Furnishings",
+    "InternalName": "FindMyFurnishings",
+    "AssemblyVersion": "1.0.0.0",
+    "Punchline": "Where did I put that lamp?",
+    "Description": "Keeps a searchable index of all furnishing items across all character inventories and estates that you have house editing privileges to.",
+    "ApplicableVersion": "any",
+    "DalamudApiLevel": 15,
+    "IsHide": false,
+    "IsTestingExclusive": false,
+    "RepoUrl": "https://github.com/SmileworksXIV/FindMyFurnishings",
+    "IconUrl": "https://raw.githubusercontent.com/SmileworksXIV/FindMyFurnishings/main/FindMyFurnishings/images/icon.png",
+    "DownloadLinkInstall": "https://github.com/SmileworksXIV/FindMyFurnishings/releases/download/1.0.0.0/latest.zip",
+    "DownloadLinkUpdate": "https://github.com/SmileworksXIV/FindMyFurnishings/releases/download/1.0.0.0/latest.zip",
+    "DownloadLinkTesting": "https://github.com/SmileworksXIV/FindMyFurnishings/releases/download/1.0.0.0/latest.zip",
+    "DownloadCount": 0,
+    "LastUpdate": 1796023444,
+    "Tags": [
+      "housing",
+      "furniture",
+      "furnishing",
+      "search",
+      "inventory",
+      "decorating"
+    ]
+  }
+]

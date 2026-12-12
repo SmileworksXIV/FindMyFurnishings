@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Project-level DalamudPackager settings. The package's own targets file imports this one
+  when it exists, in place of its defaults.
+
+  A Release build makes bin\Release\FindMyFurnishings\latest.zip, the same as the stock
+  target. The one addition is a switch for a development machine: with FmfDevNoZip set to
+  true in FindMyFurnishings.csproj.user (not committed), everyday builds skip the zip,
+  because the zip step clears a folder Windows will not release while the game has the
+  plugin loaded. On such a machine, -p:FmfPackage=true makes the zip anyway.
+-->
+<Project>
+  <PropertyGroup>
+    <FmfMakeZip>true</FmfMakeZip>
+    <FmfMakeZip Condition="'$(Configuration)' != 'Release'">false</FmfMakeZip>
+    <FmfMakeZip Condition="'$(FmfDevNoZip)' == 'true' And '$(FmfPackage)' != 'true'">false</FmfMakeZip>
+  </PropertyGroup>
+
+  <!--
+    Windows only: moves the previous package folder into obj\ before zipping. The packager
+    starts by deleting that folder, and the delete can be refused when something still
+    holds it. A rename is not refused. Leftovers under obj\stale-package-* can be removed
+    at any time.
+  -->
+  <Target Name="FmfClearPackageFolder" BeforeTargets="FmfDalamudPackager"
+          Condition="'$(FmfMakeZip)' == 'true' And '$(OS)' == 'Windows_NT' And Exists('$(OutputPath)$(AssemblyName)')">
+    <Exec Command="move /Y &quot;$(OutputPath)$(AssemblyName)&quot; &quot;$(BaseIntermediateOutputPath)stale-package-$([System.DateTime]::Now.Ticks)&quot;" />
+  </Target>
+
+  <Target Name="FmfDalamudPackager" AfterTargets="Build">
+    <DalamudPackager ProjectDir="$(ProjectDir)"
+                     OutputPath="$(OutputPath)"
+                     AssemblyName="$(AssemblyName)"
+                     MakeZip="$(FmfMakeZip)"
+                     Author="$(Author)"
+                     Name="$(Name)"
+                     MinimumDalamudVersion="$(MinimumDalamudVersion)"
+                     Punchline="$(Punchline)"
+                     Description="$(Description)"
+                     ApplicableVersion="$(ApplicableVersion)"
+                     RepoUrl="$(RepoUrl)"
+                     Tags="$(Tags)"
+                     CategoryTags="$(CategoryTags)"
+                     DalamudApiLevel="$(DalamudApiLevel)"
+                     LoadRequiredState="$(LoadRequiredState)"
+                     LoadSync="$(LoadSync)"
+                     CanUnloadAsync="$(CanUnloadAsync)"
+                     LoadPriority="$(LoadPriority)"
+                     ImageUrls="$(ImageUrls)"
+                     IconUrl="$(IconUrl)"
+                     Changelog="$(Changelog)"
+                     AcceptsFeedback="$(AcceptsFeedback)"
+                     FeedbackMessage="$(FeedbackMessage)" />
+  </Target>
+</Project>
